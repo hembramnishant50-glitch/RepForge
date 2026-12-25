@@ -25,8 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.repforge.app.ui.theme.HairlineGray
@@ -111,7 +117,8 @@ fun SharpOutlinedButton(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             color = if (enabled) PureBlack else MidGray,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -263,6 +270,7 @@ fun MonoEmptyBox(
 fun SharpToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    label: String = "Toggle",
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -271,6 +279,11 @@ fun SharpToggle(
             .height(28.dp)
             .background(if (checked) PureBlack else PureWhite)
             .border(1.5.dp, PureBlack)
+            .semantics {
+                role = Role.Switch
+                contentDescription = label
+                stateDescription = if (checked) "On" else "Off"
+            }
             .clickable { onCheckedChange(!checked) }
             .padding(3.dp)
     ) {

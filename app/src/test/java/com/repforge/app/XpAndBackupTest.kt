@@ -64,6 +64,45 @@ class XpAndBackupTest {
     }
 
     @Test
+    fun backupSummaryAndCsvExportWork() {
+        val session = WorkoutSessionEntity(
+            id = 7,
+            title = "DAY 1 TRAINING",
+            mode = WorkoutMode.ROAD_TO_100.name,
+            startedAtMillis = 1000L,
+            finishedAtMillis = 2000L,
+            dateEpochDay = 20000L,
+            durationSeconds = 120,
+            totalReps = 17,
+            totalHoldSeconds = 0,
+            xpEarned = 60
+        )
+        val sets = listOf(
+            com.repforge.app.data.local.WorkoutSetEntity(1, 7, 20000L, ExerciseCatalog.STANDARD_ID, 0, 6, 6, 30),
+            com.repforge.app.data.local.WorkoutSetEntity(2, 7, 20000L, ExerciseCatalog.STANDARD_ID, 1, 6, 6, 30),
+            com.repforge.app.data.local.WorkoutSetEntity(3, 7, 20000L, ExerciseCatalog.STANDARD_ID, 2, 5, 5, 30)
+        )
+        val backup = RepForgeBackup(
+            preferences = UserPrefsData(onboardingCompleted = true, totalXp = 300),
+            sessions = listOf(session),
+            sets = sets,
+            personalRecords = emptyList(),
+            roadPlanDays = emptyList(),
+            challengeProgress = emptyList(),
+            unlockedBadges = emptyList()
+        )
+        val summary = BackupSerializer.summarize(backup)
+        assertEquals(1, summary.workoutsCount)
+        assertEquals(17, summary.totalReps)
+        assertEquals(2, summary.level)
+        assertTrue(summary.formatLabel().contains("17 reps"))
+
+        val csv = BackupSerializer.exportCsv(listOf(session), sets)
+        assertTrue(csv.startsWith("date,title,mode,total_reps,duration_seconds,xp_earned,set_splits"))
+        assertTrue(csv.contains("\"6/6 / 6/6 / 5/5\""))
+    }
+
+    @Test
     fun backupRoundTripAndValidation() {
         val sample = RepForgeBackup(
             preferences = UserPrefsData(onboardingCompleted = true, displayName = "Nishant", maxPushUps = 25, totalXp = 700),

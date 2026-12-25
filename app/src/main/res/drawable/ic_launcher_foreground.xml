@@ -4,23 +4,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Sharp square black border -->
+    <!-- Simple centered black push-up logo on pure white background (no outer square) -->
     <path
-        android:fillColor="#FFFFFF"
-        android:strokeColor="#000000"
-        android:strokeWidth="4"
-        android:pathData="M24,24h60v60h-60z" />
-    <!-- Minimalist black push-up figure -->
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="4.5"
+        android:strokeColor="#D0D0D0"
+        android:strokeWidth="2.6"
         android:strokeLineCap="square"
-        android:pathData="M34,66L66,52L69,66" />
+        android:pathData="M28,67h52" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="square"
+        android:pathData="M31,64L66,48L70,64" />
     <path
         android:fillColor="#000000"
-        android:pathData="M73,46a4.5,4.5 0 1,0 0.01,0z" />
-    <path
-        android:strokeColor="#000000"
-        android:strokeWidth="2.5"
-        android:pathData="M32,68h44" />
+        android:pathData="M75,42a5.4,5.4 0 1,0 0.01,0z" />
 </vector>

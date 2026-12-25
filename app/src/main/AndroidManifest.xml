@@ -32,6 +32,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Local Reminder Alarm Receiver -->
@@ -52,7 +55,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Home Screen Streak Widget -->
+        <!-- Home Screen Streak Widget (Full 3x2) -->
         <receiver
             android:name=".widget.RepForgeWidgetProvider"
             android:exported="true"
@@ -63,6 +66,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/repforge_widget_info" />
+        </receiver>
+
+        <!-- Home Screen Compact Streak Widget (2x1) -->
+        <receiver
+            android:name=".widget.RepForgeCompactWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_compact_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/repforge_widget_compact_info" />
         </receiver>
 
     </application>

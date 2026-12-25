@@ -2,7 +2,14 @@
 <resources>
     <string name="app_name">RepForge</string>
     <string name="widget_name">RepForge Streak</string>
-    <string name="widget_description">Track your daily push-up streak, goal progress, and level right on your home screen.</string>
+    <string name="widget_compact_name">RepForge Compact</string>
+    <string name="widget_description">Track your daily push-up streak, goal progress, and jump straight into a set.</string>
     <string name="reminder_channel_name">Workout Reminders</string>
-    <string name="reminder_channel_description">Daily local offline notifications reminding you to forge your reps.</string>
+    <string name="reminder_channel_description">Daily local offline notifications reminding you to do your push-ups.</string>
+    <string name="shortcut_quick_short">Quick Push-Ups</string>
+    <string name="shortcut_quick_long">Start Quick Push-Ups</string>
+    <string name="shortcut_plan_short">Today\'s Plan</string>
+    <string name="shortcut_plan_long">Start Today\'s Plan</string>
+    <string name="shortcut_ghost_short">Ghost Mode</string>
+    <string name="shortcut_ghost_long">Race Your Best (Ghost Mode)</string>
 </resources>

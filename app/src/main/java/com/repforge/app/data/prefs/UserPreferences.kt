@@ -32,11 +32,16 @@ data class UserPrefsData(
     val freezeTokens: Int = 1,
     val hapticsEnabled: Boolean = true,
     val soundEnabled: Boolean = true,
+    val voiceCoachEnabled: Boolean = false,
+    val tempoPacerEnabled: Boolean = false,
     val proximityDefaultEnabled: Boolean = false,
+    val proximityCooldownMs: Int = 550,
+    val proximityDwellMs: Int = 120,
     val reminderEnabled: Boolean = true,
     val reminderHour: Int = 19,
     val reminderMinute: Int = 0,
     val lastDailyChallengeCompletedEpoch: Long = -1L,
+    val lastBackupExportEpoch: Long = -1L,
     val inProgressSessionJson: String = ""
 )
 
@@ -58,11 +63,16 @@ class UserPreferences(private val context: Context) {
         val FREEZE_TOKENS = intPreferencesKey("freeze_tokens")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+        val VOICE_COACH_ENABLED = booleanPreferencesKey("voice_coach_enabled")
+        val TEMPO_PACER_ENABLED = booleanPreferencesKey("tempo_pacer_enabled")
         val PROXIMITY_DEFAULT = booleanPreferencesKey("proximity_default")
+        val PROXIMITY_COOLDOWN_MS = intPreferencesKey("proximity_cooldown_ms")
+        val PROXIMITY_DWELL_MS = intPreferencesKey("proximity_dwell_ms")
         val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
         val REMINDER_HOUR = intPreferencesKey("reminder_hour")
         val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
         val LAST_DAILY_EPOCH = longPreferencesKey("last_daily_epoch")
+        val LAST_BACKUP_EPOCH = longPreferencesKey("last_backup_epoch")
         val IN_PROGRESS_SESSION = stringPreferencesKey("in_progress_session_json")
     }
 
@@ -81,11 +91,16 @@ class UserPreferences(private val context: Context) {
             freezeTokens = p[Keys.FREEZE_TOKENS] ?: 1,
             hapticsEnabled = p[Keys.HAPTICS_ENABLED] ?: true,
             soundEnabled = p[Keys.SOUND_ENABLED] ?: true,
+            voiceCoachEnabled = p[Keys.VOICE_COACH_ENABLED] ?: false,
+            tempoPacerEnabled = p[Keys.TEMPO_PACER_ENABLED] ?: false,
             proximityDefaultEnabled = p[Keys.PROXIMITY_DEFAULT] ?: false,
+            proximityCooldownMs = p[Keys.PROXIMITY_COOLDOWN_MS] ?: 550,
+            proximityDwellMs = p[Keys.PROXIMITY_DWELL_MS] ?: 120,
             reminderEnabled = p[Keys.REMINDER_ENABLED] ?: true,
             reminderHour = p[Keys.REMINDER_HOUR] ?: 19,
             reminderMinute = p[Keys.REMINDER_MINUTE] ?: 0,
             lastDailyChallengeCompletedEpoch = p[Keys.LAST_DAILY_EPOCH] ?: -1L,
+            lastBackupExportEpoch = p[Keys.LAST_BACKUP_EPOCH] ?: -1L,
             inProgressSessionJson = p[Keys.IN_PROGRESS_SESSION] ?: ""
         )
     }
@@ -167,6 +182,25 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { it[Keys.PROXIMITY_DEFAULT] = enabled }
     }
 
+    suspend fun setVoiceCoachEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.VOICE_COACH_ENABLED] = enabled }
+    }
+
+    suspend fun setTempoPacerEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.TEMPO_PACER_ENABLED] = enabled }
+    }
+
+    suspend fun setProximityCalibration(cooldownMs: Int, dwellMs: Int) {
+        context.dataStore.edit { p ->
+            p[Keys.PROXIMITY_COOLDOWN_MS] = cooldownMs.coerceIn(400, 1000)
+            p[Keys.PROXIMITY_DWELL_MS] = dwellMs.coerceIn(60, 300)
+        }
+    }
+
+    suspend fun setLastBackupExportEpoch(epochDay: Long) {
+        context.dataStore.edit { it[Keys.LAST_BACKUP_EPOCH] = epochDay }
+    }
+
     suspend fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
         context.dataStore.edit { p ->
             p[Keys.REMINDER_ENABLED] = enabled
@@ -204,11 +238,16 @@ class UserPreferences(private val context: Context) {
             p[Keys.FREEZE_TOKENS] = data.freezeTokens
             p[Keys.HAPTICS_ENABLED] = data.hapticsEnabled
             p[Keys.SOUND_ENABLED] = data.soundEnabled
+            p[Keys.VOICE_COACH_ENABLED] = data.voiceCoachEnabled
+            p[Keys.TEMPO_PACER_ENABLED] = data.tempoPacerEnabled
             p[Keys.PROXIMITY_DEFAULT] = data.proximityDefaultEnabled
+            p[Keys.PROXIMITY_COOLDOWN_MS] = data.proximityCooldownMs
+            p[Keys.PROXIMITY_DWELL_MS] = data.proximityDwellMs
             p[Keys.REMINDER_ENABLED] = data.reminderEnabled
             p[Keys.REMINDER_HOUR] = data.reminderHour
             p[Keys.REMINDER_MINUTE] = data.reminderMinute
             p[Keys.LAST_DAILY_EPOCH] = data.lastDailyChallengeCompletedEpoch
+            p[Keys.LAST_BACKUP_EPOCH] = data.lastBackupExportEpoch
             p[Keys.IN_PROGRESS_SESSION] = ""
         }
     }

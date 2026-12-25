@@ -9,6 +9,8 @@ import com.repforge.app.data.local.UnlockedBadgeEntity
 import com.repforge.app.data.local.WorkoutSessionEntity
 import com.repforge.app.data.local.WorkoutSetEntity
 import com.repforge.app.data.prefs.UserPrefsData
+import com.repforge.app.domain.engine.XpEngine
+import java.time.LocalDate
 
 data class RepForgeBackup(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
@@ -27,6 +29,17 @@ data class RepForgeBackup(
     }
 }
 
+data class BackupPreviewSummary(
+    val planDaysCount: Int,
+    val workoutsCount: Int,
+    val totalReps: Int,
+    val level: Int,
+    val badgesCount: Int
+) {
+    fun formatLabel(): String =
+        "$planDaysCount days • $workoutsCount workouts • $totalReps reps • Lv $level • $badgesCount badges"
+}
+
 object BackupSerializer {
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
@@ -42,10 +55,38 @@ object BackupSerializer {
             "Unsupported backup schema version: ${parsed.schemaVersion}"
         }
         require(parsed.preferences != null) { "Backup is missing preferences data." }
-        require(parsed.sessions != null && parsed.sets != null &&
-            parsed.personalRecords != null && parsed.roadPlanDays != null &&
-            parsed.challengeProgress != null && parsed.unlockedBadges != null
+        require(
+            parsed.sessions != null && parsed.sets != null &&
+                parsed.personalRecords != null && parsed.roadPlanDays != null &&
+                parsed.challengeProgress != null && parsed.unlockedBadges != null
         ) { "Backup is missing one or more required data sections." }
         parsed
+    }
+
+    fun summarize(backup: RepForgeBackup): BackupPreviewSummary = BackupPreviewSummary(
+        planDaysCount = backup.roadPlanDays.size,
+        workoutsCount = backup.sessions.size,
+        totalReps = backup.sessions.sumOf { it.totalReps },
+        level = XpEngine.levelFromXp(backup.preferences.totalXp),
+        badgesCount = backup.unlockedBadges.size
+    )
+
+    fun exportCsv(
+        sessions: List<WorkoutSessionEntity>,
+        sets: List<WorkoutSetEntity>
+    ): String {
+        val setsBySession = sets.groupBy { it.sessionId }
+        val sb = StringBuilder()
+        sb.appendLine("date,title,mode,total_reps,duration_seconds,xp_earned,set_splits")
+        sessions.sortedByDescending { it.finishedAtMillis }.forEach { s ->
+            val date = LocalDate.ofEpochDay(s.dateEpochDay).toString()
+            val safeTitle = "\"" + s.title.replace("\"", "\"\"") + "\""
+            val splits = setsBySession[s.id]
+                ?.sortedBy { it.setIndex }
+                ?.joinToString(" / ") { "${it.completed}/${it.target}" }
+                ?: ""
+            sb.appendLine("$date,$safeTitle,${s.mode},${s.totalReps},${s.durationSeconds},${s.xpEarned},\"$splits\"")
+        }
+        return sb.toString()
     }
 }

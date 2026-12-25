@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,8 +69,16 @@ fun RepForgeAppRoot(viewModel: RepForgeViewModel) {
     val restoreToResume by viewModel.restoreToResume.collectAsStateWithLifecycle()
     val lastSummary by viewModel.lastSummary.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val pendingLaunchAction by viewModel.pendingLaunchAction.collectAsStateWithLifecycle()
 
     var splashDone by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingLaunchAction, state.isLoaded, state.prefs.onboardingCompleted) {
+        if (pendingLaunchAction != null && state.isLoaded && state.prefs.onboardingCompleted) {
+            splashDone = true
+            viewModel.consumeLaunchAction()
+        }
+    }
 
     RepForgeTheme {
         Crossfade(
@@ -87,8 +96,13 @@ fun RepForgeAppRoot(viewModel: RepForgeViewModel) {
                         summary = lastSummary,
                         hapticsEnabled = state.prefs.hapticsEnabled,
                         soundEnabled = state.prefs.soundEnabled,
+                        voiceCoachDefault = state.prefs.voiceCoachEnabled,
+                        tempoPacerDefault = state.prefs.tempoPacerEnabled,
                         proximityDefaultEnabled = state.prefs.proximityDefaultEnabled,
+                        proximityCooldownMs = state.prefs.proximityCooldownMs.toLong(),
+                        proximityDwellMs = state.prefs.proximityDwellMs.toLong(),
                         feedbackHelper = viewModel.feedbackHelper,
+                        voiceCoach = viewModel.voiceCoach,
                         onPersistProgress = { viewModel.persistInProgress(it) },
                         onFinishWorkout = { start, dur, sets -> viewModel.commitFinishedWorkout(plan, start, dur, sets) },
                         onExit = { viewModel.clearActiveWorkout() }
@@ -157,6 +171,7 @@ private fun MainMonoShell(
                             state.currentPlanDay?.let { viewModel.startRoadTo100Day(it) }
                                 ?: viewModel.startQuickPushUps()
                         },
+                        onDeleteSession = { viewModel.deleteSession(it) },
                         onOpenProfile = { go(Routes.PROFILE) }
                     )
                 }
@@ -167,11 +182,15 @@ private fun MainMonoShell(
                         onDisplayNameChange = { viewModel.setDisplayName(it) },
                         onHapticsChange = { viewModel.setHaptics(it) },
                         onSoundChange = { viewModel.setSound(it) },
+                        onVoiceCoachChange = { viewModel.setVoiceCoach(it) },
+                        onTempoPacerChange = { viewModel.setTempoPacer(it) },
                         onProximityChange = { viewModel.setProximityDefault(it) },
+                        onProximityCalibrate = { c, d -> viewModel.setProximityCalibration(c, d) },
                         onReminderChange = { en, h, m -> viewModel.setReminder(en, h, m) },
                         onDailyGoalChange = { viewModel.setDailyRepGoal(it) },
                         onSendTestNotification = { viewModel.sendTestNotification() },
                         onExportJson = { viewModel.exportBackupJson() },
+                        onExportCsv = { viewModel.exportCsv() },
                         onImportJson = { viewModel.importBackupJson(it) },
                         onResetAll = { viewModel.resetAllData() },
                         onStatusMessage = { viewModel.showStatus(it) },

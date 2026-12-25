@@ -361,7 +361,89 @@ class RepForgeRepository(
             challengeProgress = db.challengeDao().getAllProgressOnce(),
             unlockedBadges = db.badgeDao().getAllBadgesOnce()
         )
+        prefs.setLastBackupExportEpoch(LocalDate.now().toEpochDay())
         return BackupSerializer.encode(backup)
+    }
+
+    suspend fun exportCsv(): String {
+        val sessions = db.workoutDao().getAllSessionsOnce()
+        val sets = db.workoutDao().getAllSetsOnce()
+        return BackupSerializer.exportCsv(sessions, sets)
+    }
+
+    suspend fun deleteSession(sessionId: Long): String {
+        val currentPrefs = prefs.getOnce()
+        val existingSessions = db.workoutDao().getAllSessionsOnce()
+        val target = existingSessions.firstOrNull { it.id == sessionId }
+            ?: return "Session not found."
+
+        db.withTransaction {
+            db.workoutDao().deleteSessionById(sessionId)
+            val remainingSessions = db.workoutDao().getAllSessionsOnce()
+            val remainingSets = db.workoutDao().getAllSetsOnce()
+
+            // Rebuild Personal Records cleanly from remaining sets + onboarding baseline max
+            db.recordDao().clearAll()
+            val bestSet = remainingSets.maxOfOrNull { it.completed } ?: 0
+            val bestSession = remainingSessions.maxOfOrNull { it.totalReps } ?: 0
+            val baseline = currentPrefs.maxPushUps
+            val topSingle = maxOf(bestSet, baseline)
+            val topSession = maxOf(bestSession, baseline)
+            if (topSingle > 0 || topSession > 0) {
+                val dur = remainingSets.firstOrNull { it.completed == bestSet }?.durationSeconds ?: 45
+                db.recordDao().upsert(
+                    PersonalRecordEntity(
+                        exerciseId = ExerciseCatalog.STANDARD_ID,
+                        bestSingleSet = topSingle,
+                        bestSessionTotal = topSession,
+                        bestDurationForMaxSetSeconds = dur,
+                        achievedAtMillis = remainingSessions.maxOfOrNull { it.finishedAtMillis }
+                            ?: System.currentTimeMillis()
+                    )
+                )
+            }
+
+            // Recompute badges cleanly
+            val streakAfter = StreakEngine.computeStreak(
+                workoutEpochDays = remainingSessions.map { it.dateEpochDay }.toSet(),
+                todayEpochDay = LocalDate.now().toEpochDay(),
+                trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(currentPrefs.daysPerWeek),
+                startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
+            )
+            val chalCount = db.challengeDao().getAllProgressOnce()
+                .count { it.challengeId == ChallengeCatalog.CHALLENGE_30_DAY_ID }
+            val validBadges = XpEngine.evaluateUnlockedBadges(
+                XpEngine.BadgeContext(
+                    totalWorkouts = remainingSessions.size,
+                    totalReps = remainingSessions.sumOf { it.totalReps },
+                    longestStreak = streakAfter.longestStreak,
+                    maxPushUpsInSingleSession = remainingSessions.maxOfOrNull { it.totalReps } ?: 0,
+                    ghostWins = remainingSessions.count { it.ghostWon == true },
+                    maxTestsCompleted = remainingSessions.count { it.isMaxTest },
+                    completed30DayChallenge = chalCount >= 30
+                )
+            )
+            db.badgeDao().clearAll()
+            if (validBadges.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                db.badgeDao().insertAll(validBadges.map { UnlockedBadgeEntity(it.name, now) })
+            }
+        }
+
+        val updatedSessions = db.workoutDao().getAllSessionsOnce()
+        val updatedStreak = StreakEngine.computeStreak(
+            workoutEpochDays = updatedSessions.map { it.dateEpochDay }.toSet(),
+            todayEpochDay = LocalDate.now().toEpochDay(),
+            trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(currentPrefs.daysPerWeek),
+            startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
+        )
+        val newXp = (currentPrefs.totalXp - target.xpEarned).coerceAtLeast(0)
+        prefs.updateAfterWorkout(
+            newTotalXp = newXp,
+            freezeTokens = updatedStreak.freezeTokensRemaining
+        )
+        onDataChanged()
+        return "Deleted \"${target.title}\" (${target.totalReps} reps). Stats updated."
     }
 
     suspend fun importBackupJson(json: String): Result<String> {
@@ -401,6 +483,10 @@ class RepForgeRepository(
     suspend fun setHapticsEnabled(enabled: Boolean) = prefs.setHapticsEnabled(enabled)
     suspend fun setSoundEnabled(enabled: Boolean) = prefs.setSoundEnabled(enabled)
     suspend fun setProximityDefault(enabled: Boolean) = prefs.setProximityDefault(enabled)
+    suspend fun setVoiceCoachEnabled(enabled: Boolean) = prefs.setVoiceCoachEnabled(enabled)
+    suspend fun setTempoPacerEnabled(enabled: Boolean) = prefs.setTempoPacerEnabled(enabled)
+    suspend fun setProximityCalibration(cooldownMs: Int, dwellMs: Int) =
+        prefs.setProximityCalibration(cooldownMs, dwellMs)
     suspend fun setReminder(enabled: Boolean, hour: Int, minute: Int) = prefs.setReminder(enabled, hour, minute)
     suspend fun setDailyRepGoal(goal: Int) {
         prefs.setDailyRepGoal(goal)

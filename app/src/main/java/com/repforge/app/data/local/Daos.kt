@@ -32,6 +32,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sets WHERE sessionId = :sessionId ORDER BY setIndex ASC")
     suspend fun getSetsForSession(sessionId: Long): List<WorkoutSetEntity>
 
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
+    suspend fun deleteSessionById(sessionId: Long)
+
     @Query("DELETE FROM workout_sessions")
     suspend fun clearSessions()
 

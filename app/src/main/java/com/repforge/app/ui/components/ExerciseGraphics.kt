@@ -148,18 +148,17 @@ fun DrawScope.drawPushUpPose(
 
 @Composable
 fun RepForgeSquareLogo(
-    size: Dp = 72.dp,
+    size: Dp = 88.dp,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .background(PureWhite)
-            .border(3.dp, PureBlack),
+            .background(PureWhite),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(size * 0.75f)) {
-            drawPushUpPose(isKnee = false, phase = 0.25f, inkColor = PureBlack, strokeScale = 1.05f, showFloor = true)
+        Canvas(modifier = Modifier.size(size * 0.88f)) {
+            drawPushUpPose(isKnee = false, phase = 0.25f, inkColor = PureBlack, strokeScale = 1.1f, showFloor = true)
         }
     }
 }

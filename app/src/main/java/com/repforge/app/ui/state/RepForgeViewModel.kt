@@ -27,6 +27,7 @@ import com.repforge.app.domain.model.WorkoutSummary
 import com.repforge.app.reminders.NotificationHelper
 import com.repforge.app.reminders.ReminderScheduler
 import com.repforge.app.ui.components.formatTime12Hour
+import com.repforge.app.widget.RepForgeWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,7 +59,8 @@ data class MainUiState(
     val dailyChallenge: DailyChallengeSpec = ChallengeCatalog.dailyPushUpChallenge(LocalDate.now(), 10),
     val dailyChallengeDoneToday: Boolean = false,
     val weeklyRoute: WeeklyRouteSpec = ChallengeCatalog.weeklyRouteSpec(10, 0),
-    val restoredSession: InProgressSession? = null
+    val restoredSession: InProgressSession? = null,
+    val shouldShowBackupReminder: Boolean = false
 )
 
 class RepForgeViewModel(application: Application) : AndroidViewModel(application) {
@@ -66,6 +68,10 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
     private val app = application as RepForgeApp
     val repository = app.container.repository
     val feedbackHelper = app.container.feedbackHelper
+    val voiceCoach = app.container.voiceCoach
+
+    private val _pendingLaunchAction = MutableStateFlow<String?>(null)
+    val pendingLaunchAction: StateFlow<String?> = _pendingLaunchAction
 
     private val _activeWorkout = MutableStateFlow<ActiveWorkoutPlan?>(null)
     val activeWorkout: StateFlow<ActiveWorkoutPlan?> = _activeWorkout
@@ -111,6 +117,12 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
             .map { it.dayNumber }
             .toSet()
 
+        val backupReminder = when {
+            sessions.isEmpty() -> false
+            prefs.lastBackupExportEpoch < 0L -> sessions.size >= 3
+            else -> (todayEpoch - prefs.lastBackupExportEpoch) >= 14L
+        }
+
         MainUiState(
             isLoaded = true,
             prefs = prefs,
@@ -134,7 +146,8 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
             dailyChallenge = ChallengeCatalog.dailyPushUpChallenge(today, prefs.maxPushUps),
             dailyChallengeDoneToday = prefs.lastDailyChallengeCompletedEpoch == todayEpoch,
             weeklyRoute = ChallengeCatalog.weeklyRouteSpec(prefs.maxPushUps, progress.thisWeekReps),
-            restoredSession = repository.parseInProgressSession(prefs.inProgressSessionJson)
+            restoredSession = repository.parseInProgressSession(prefs.inProgressSessionJson),
+            shouldShowBackupReminder = backupReminder
         )
     }.stateIn(
         scope = viewModelScope,
@@ -356,6 +369,47 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { repository.setSoundEnabled(enabled) }
     }
 
+    fun queueLaunchAction(action: String) {
+        _pendingLaunchAction.value = action
+    }
+
+    fun consumeLaunchAction() {
+        val action = _pendingLaunchAction.value ?: return
+        _pendingLaunchAction.value = null
+        val state = uiState.value
+        if (!state.prefs.onboardingCompleted) return
+        when (action) {
+            RepForgeWidgetProvider.ACTION_QUICK_PUSHUP -> startQuickPushUps()
+            RepForgeWidgetProvider.ACTION_TODAYS_PLAN -> {
+                state.currentPlanDay?.let { startRoadTo100Day(it) } ?: startQuickPushUps()
+            }
+            RepForgeWidgetProvider.ACTION_GHOST_MODE -> startGhostMode()
+        }
+    }
+
+    fun setVoiceCoach(enabled: Boolean) {
+        viewModelScope.launch { repository.setVoiceCoachEnabled(enabled) }
+    }
+
+    fun setTempoPacer(enabled: Boolean) {
+        viewModelScope.launch { repository.setTempoPacerEnabled(enabled) }
+    }
+
+    fun setProximityCalibration(cooldownMs: Int, dwellMs: Int) {
+        viewModelScope.launch {
+            repository.setProximityCalibration(cooldownMs, dwellMs)
+            _statusMessage.value = "Sensor tuned: ${cooldownMs}ms cooldown, ${dwellMs}ms dwell."
+        }
+    }
+
+    fun deleteSession(sessionId: Long) {
+        viewModelScope.launch {
+            _statusMessage.value = repository.deleteSession(sessionId)
+        }
+    }
+
+    suspend fun exportCsv(): String = repository.exportCsv()
+
     fun setProximityDefault(enabled: Boolean) {
         viewModelScope.launch { repository.setProximityDefault(enabled) }
     }
@@ -412,5 +466,6 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         super.onCleared()
         feedbackHelper.release()
+        voiceCoach.shutdown()
     }
 }

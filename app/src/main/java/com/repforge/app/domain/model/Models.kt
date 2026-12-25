@@ -220,5 +220,7 @@ data class StreakResult(
     val longestStreak: Int,
     val freezeTokensRemaining: Int,
     val freezesUsed: Int,
-    val freezeEarned: Boolean
+    val freezeEarned: Boolean,
+    val freezeUsedEpochDays: Set<Long> = emptySet(),
+    val restProtectedEpochDays: Set<Long> = emptySet()
 )

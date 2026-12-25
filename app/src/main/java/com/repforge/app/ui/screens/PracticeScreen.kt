@@ -22,6 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -29,10 +32,12 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +58,7 @@ import com.repforge.app.ui.components.MonoCalendarHeatmap
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.MonoEmptyBox
 import com.repforge.app.ui.components.MonoTopBar
+import com.repforge.app.ui.components.MonoTrendLine
 import com.repforge.app.ui.components.PushUpIconBox
 import com.repforge.app.ui.components.SharpCard
 import com.repforge.app.ui.components.SharpProgressBar
@@ -72,11 +78,14 @@ import java.time.format.DateTimeFormatter
 fun PracticeScreen(
     state: MainUiState,
     onStartWorkout: () -> Unit,
+    onDeleteSession: (Long) -> Unit = {},
     onOpenProfile: () -> Unit
 ) {
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var rangeTab by remember { mutableIntStateOf(0) } // 0=Day, 1=Week, 2=Month, 3=Year
     var selectedHeatmapDay by remember { mutableStateOf<Long?>(null) }
+    var expandedSessionId by remember { mutableStateOf<Long?>(null) }
+    var sessionPendingDeleteId by remember { mutableStateOf<Long?>(null) }
     var showStats by remember { mutableStateOf(true) }
     var showInsights by remember { mutableStateOf(true) }
     var showProgression by remember { mutableStateOf(true) }
@@ -358,15 +367,28 @@ fun PracticeScreen(
                     MonoCalendarHeatmap(
                         cells = state.progress.heatmap,
                         selectedEpochDay = selectedHeatmapDay,
-                        onSelectDay = { selectedHeatmapDay = it.epochDay }
+                        onSelectDay = { selectedHeatmapDay = it.epochDay },
+                        freezeUsedDays = state.streak.freezeUsedEpochDays,
+                        restDays = state.streak.restProtectedEpochDays
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     val sel = state.progress.heatmap.firstOrNull { it.epochDay == selectedHeatmapDay }
                     Text(
-                        text = if (sel != null) {
-                            "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: ${sel.totalVolume} reps"
-                        } else "${state.progress.totalReps} total reps",
+                        text = when {
+                            sel == null -> "${state.progress.totalReps} total reps • Tap any day to inspect"
+                            state.streak.freezeUsedEpochDays.contains(sel.epochDay) && sel.totalVolume == 0 ->
+                                "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: Freeze token used (streak protected)"
+                            state.streak.restProtectedEpochDays.contains(sel.epochDay) && sel.totalVolume == 0 ->
+                                "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: Scheduled rest day (streak preserved)"
+                            else -> "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: ${sel.totalVolume} reps"
+                        },
                         style = MaterialTheme.typography.labelLarge
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "■ Active   [F] Freeze used   • Rest day (streak safe)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextGray
                     )
                 }
             }
@@ -405,6 +427,19 @@ fun PracticeScreen(
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         MonoBarChart(points = chartPoints)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SharpCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("PERSONAL BEST CURVE", style = MaterialTheme.typography.labelLarge)
+                            SharpTag("MAX ${state.bestSingleSet}", inverted = false)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        MonoTrendLine(points = state.progress.pbTrend, height = 104.dp)
                     }
                 }
             }
@@ -496,7 +531,14 @@ fun PracticeScreen(
             } else {
                 items(state.sessions, key = { it.id }) { s ->
                     val d = LocalDate.ofEpochDay(s.dateEpochDay).format(fullDateFmt)
-                    SharpCard(padding = 14.dp) {
+                    val expanded = expandedSessionId == s.id
+                    val sessionSets = state.allSets.filter { it.sessionId == s.id }.sortedBy { it.setIndex }
+                    SharpCard(
+                        padding = 14.dp,
+                        modifier = Modifier.clickable {
+                            expandedSessionId = if (expanded) null else s.id
+                        }
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -510,14 +552,78 @@ fun PracticeScreen(
                                     color = TextGray
                                 )
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("${s.totalReps} REPS", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black))
-                                Text("+${s.xpEarned} XP", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("${s.totalReps} REPS", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black))
+                                    Text("+${s.xpEarned} XP", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (expanded) "Collapse" else "Expand",
+                                    tint = PureBlack,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        if (expanded) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            MonoDivider()
+                            Spacer(modifier = Modifier.height(8.dp))
+                            if (sessionSets.isNotEmpty()) {
+                                Text(
+                                    text = sessionSets.joinToString("  •  ") { "Set ${it.setIndex + 1}: ${it.completed}/${it.target}" },
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            if (!s.adaptationNote.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(s.adaptationNote, style = MaterialTheme.typography.labelSmall, color = TextGray)
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier
+                                    .border(1.dp, PureBlack)
+                                    .clickable { sessionPendingDeleteId = s.id }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text("DELETE SESSION", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    sessionPendingDeleteId?.let { idToDelete ->
+        AlertDialog(
+            onDismissRequest = { sessionPendingDeleteId = null },
+            containerColor = PureWhite,
+            title = { Text("DELETE SESSION?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "Removes this workout and recalculates your XP, streak, personal records, and badges.",
+                    color = TextGray
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    sessionPendingDeleteId = null
+                    expandedSessionId = null
+                    onDeleteSession(idToDelete)
+                }) {
+                    Text("DELETE", color = PureBlack, fontWeight = FontWeight.Black)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { sessionPendingDeleteId = null }) {
+                    Text("CANCEL", color = TextGray)
+                }
+            }
+        )
     }
 }

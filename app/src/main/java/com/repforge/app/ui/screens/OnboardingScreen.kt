@@ -327,7 +327,7 @@ private fun PushUpAssessmentStep(
                             color = TextGray
                         )
                     }
-                    SharpToggle(checked = reminderEnabled, onCheckedChange = onReminderToggle)
+                    SharpToggle(checked = reminderEnabled, onCheckedChange = onReminderToggle, label = "Daily reminder")
                 }
                 if (reminderEnabled) {
                     Spacer(modifier = Modifier.height(10.dp))

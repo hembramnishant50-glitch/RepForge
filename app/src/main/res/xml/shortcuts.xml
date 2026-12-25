@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_pushup"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_quick_short"
+        android:shortcutLongLabel="@string/shortcut_quick_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.repforge.app"
+            android:targetClass="com.repforge.app.MainActivity">
+            <extra android:name="com.repforge.app.LAUNCH_ACTION" android:value="quick_pushup" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="todays_plan"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_plan_short"
+        android:shortcutLongLabel="@string/shortcut_plan_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.repforge.app"
+            android:targetClass="com.repforge.app.MainActivity">
+            <extra android:name="com.repforge.app.LAUNCH_ACTION" android:value="todays_plan" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="ghost_mode"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ghost_short"
+        android:shortcutLongLabel="@string/shortcut_ghost_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.repforge.app"
+            android:targetClass="com.repforge.app.MainActivity">
+            <extra android:name="com.repforge.app.LAUNCH_ACTION" android:value="ghost_mode" />
+        </intent>
+    </shortcut>
+</shortcuts>

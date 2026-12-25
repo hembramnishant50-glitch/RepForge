@@ -44,6 +44,7 @@ class StreakEngineTest {
         assertEquals(3, result.currentStreak)
         assertEquals(1, result.freezesUsed)
         assertEquals(0, result.freezeTokensRemaining)
+        assertEquals(setOf(d1.plusDays(2).toEpochDay()), result.freezeUsedEpochDays)
     }
 
     @Test

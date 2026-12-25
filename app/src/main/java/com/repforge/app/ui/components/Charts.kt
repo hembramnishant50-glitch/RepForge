@@ -23,6 +23,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -35,8 +37,10 @@ import com.repforge.app.ui.theme.HairlineGray
 import com.repforge.app.ui.theme.LightGrayBox
 import com.repforge.app.ui.theme.MidGray
 import com.repforge.app.ui.theme.PureBlack
+import com.repforge.app.ui.theme.PureWhite
 import com.repforge.app.ui.theme.TextGray
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 /**
  * Pure B&W sharp square 12-week heatmap aligned to real calendar Sun–Sat rows.
@@ -47,9 +51,12 @@ fun MonoCalendarHeatmap(
     cells: List<DayHeatmapCell>,
     selectedEpochDay: Long?,
     onSelectDay: (DayHeatmapCell) -> Unit,
+    freezeUsedDays: Set<Long> = emptySet(),
+    restDays: Set<Long> = emptySet(),
     modifier: Modifier = Modifier
 ) {
     val dayLabels = listOf("S", "M", "T", "W", "T", "F", "S")
+    val a11yFmt = DateTimeFormatter.ofPattern("MMM d")
     val firstCell = cells.firstOrNull()
     val leadingBlanks = if (firstCell != null) {
         val iso = LocalDate.ofEpochDay(firstCell.epochDay).dayOfWeek.value // Mon=1..Sun=7
@@ -80,24 +87,41 @@ fun MonoCalendarHeatmap(
                             if (cell == null) {
                                 Box(modifier = Modifier.size(16.dp))
                             } else {
-                                val bg = when (cell.level) {
-                                    0 -> LightGrayBox
-                                    1 -> Color(0xFFB5B5B5)
-                                    2 -> Color(0xFF7A7A7A)
-                                    3 -> Color(0xFF3A3A3A)
+                                val isFreeze = freezeUsedDays.contains(cell.epochDay) && cell.totalVolume == 0
+                                val isRest = restDays.contains(cell.epochDay) && cell.totalVolume == 0
+                                val bg = when {
+                                    isFreeze -> PureWhite
+                                    cell.level == 0 -> LightGrayBox
+                                    cell.level == 1 -> Color(0xFFB5B5B5)
+                                    cell.level == 2 -> Color(0xFF7A7A7A)
+                                    cell.level == 3 -> Color(0xFF3A3A3A)
                                     else -> PureBlack
                                 }
                                 val isSelected = selectedEpochDay == cell.epochDay
+                                val dateStr = LocalDate.ofEpochDay(cell.epochDay).format(a11yFmt)
+                                val desc = when {
+                                    isFreeze -> "$dateStr: Freeze token used, streak protected"
+                                    isRest -> "$dateStr: Scheduled rest day"
+                                    else -> "$dateStr: ${cell.totalVolume} push-ups"
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(16.dp)
                                         .background(bg)
                                         .then(
-                                            if (isSelected) Modifier.border(1.5.dp, PureBlack)
+                                            if (isSelected || isFreeze) Modifier.border(1.2.dp, PureBlack)
                                             else Modifier
                                         )
-                                        .clickable { onSelectDay(cell) }
-                                )
+                                        .semantics { contentDescription = desc }
+                                        .clickable { onSelectDay(cell) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isFreeze) {
+                                        Text("F", fontSize = 8.sp, fontWeight = FontWeight.Black, color = PureBlack)
+                                    } else if (isRest) {
+                                        Box(modifier = Modifier.size(3.dp).background(MidGray))
+                                    }
+                                }
                             }
                         }
                     }

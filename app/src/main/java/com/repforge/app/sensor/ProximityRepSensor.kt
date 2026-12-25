@@ -9,21 +9,34 @@ import com.repforge.app.domain.engine.ProximityRepDetector
 
 /**
  * Wraps Android's hardware TYPE_PROXIMITY sensor using our tested ProximityRepDetector FSM.
- * Emits onRepDetected() strictly once per full FAR -> NEAR -> FAR debounced cycle.
+ * Supports live cooldown and dwell tuning from Profile calibration.
  */
 class ProximityRepSensor(
     context: Context,
+    cooldownMs: Long = 550L,
+    minNearDurationMs: Long = 120L,
     private val onRepDetected: () -> Unit,
     private val onNearChanged: (Boolean) -> Unit = {}
 ) : SensorEventListener {
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val proximitySensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
-    private val detector = ProximityRepDetector()
+    private var detector = ProximityRepDetector(
+        minNearDurationMs = minNearDurationMs,
+        cooldownMs = cooldownMs
+    )
     private var isRegistered = false
 
     val isAvailable: Boolean
         get() = proximitySensor != null
+
+    fun updateSensitivity(cooldownMs: Long, minNearDurationMs: Long) {
+        detector = ProximityRepDetector(
+            minNearDurationMs = minNearDurationMs.coerceIn(60L, 300L),
+            cooldownMs = cooldownMs.coerceIn(400L, 1000L)
+        )
+        proximitySensor?.let { detector.configureSensorRange(it.maximumRange) }
+    }
 
     fun start() {
         val sensor = proximitySensor ?: return
@@ -43,8 +56,7 @@ class ProximityRepSensor(
 
     override fun onSensorChanged(event: SensorEvent?) {
         val value = event?.values?.firstOrNull() ?: return
-        val timestampMs = System.currentTimeMillis()
-        val repCompleted = detector.onReading(value, timestampMs)
+        val repCompleted = detector.onReading(value, System.currentTimeMillis())
         onNearChanged(detector.isCurrentlyNear())
         if (repCompleted) {
             onRepDetected()

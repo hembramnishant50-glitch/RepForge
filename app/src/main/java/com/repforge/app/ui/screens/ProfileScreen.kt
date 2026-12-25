@@ -33,8 +33,12 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -42,14 +46,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.repforge.app.data.backup.BackupSerializer
+import com.repforge.app.sensor.ProximityRepSensor
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
@@ -86,11 +96,15 @@ fun ProfileScreen(
     onDisplayNameChange: (String) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onSoundChange: (Boolean) -> Unit,
+    onVoiceCoachChange: (Boolean) -> Unit,
+    onTempoPacerChange: (Boolean) -> Unit,
     onProximityChange: (Boolean) -> Unit,
+    onProximityCalibrate: (cooldownMs: Int, dwellMs: Int) -> Unit,
     onReminderChange: (Boolean, Int, Int) -> Unit,
     onDailyGoalChange: (Int) -> Unit,
     onSendTestNotification: () -> Unit,
     onExportJson: suspend () -> String,
+    onExportCsv: suspend () -> String,
     onImportJson: (String) -> Unit,
     onResetAll: () -> Unit,
     onStatusMessage: (String) -> Unit,
@@ -103,7 +117,9 @@ fun ProfileScreen(
     var showSafetyDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showCalibrationDialog by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    var pendingImportPreview by remember { mutableStateOf<String?>(null) }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -129,6 +145,22 @@ fun ProfileScreen(
             }
         }
     }
+    val csvExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = runCatching {
+                    val csv = onExportCsv()
+                    val out = context.contentResolver.openOutputStream(uri)
+                        ?: error("Could not open CSV file.")
+                    out.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
+                }
+                res.fold(
+                    onSuccess = { onStatusMessage("CSV spreadsheet exported successfully.") },
+                    onFailure = { onStatusMessage("CSV export failed: ${it.message ?: "unknown error"}") }
+                )
+            }
+        }
+    }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val res = runCatching {
@@ -138,7 +170,16 @@ fun ProfileScreen(
             res.fold(
                 onSuccess = { text ->
                     if (text.isBlank()) onStatusMessage("Selected backup file is empty.")
-                    else pendingImportJson = text
+                    else {
+                        val decoded = BackupSerializer.decode(text)
+                        decoded.fold(
+                            onSuccess = { backup ->
+                                pendingImportPreview = BackupSerializer.summarize(backup).formatLabel()
+                                pendingImportJson = text
+                            },
+                            onFailure = { onStatusMessage("Invalid backup: ${it.message ?: "parse error"}") }
+                        )
+                    }
                 },
                 onFailure = { onStatusMessage("Could not open file: ${it.message ?: "unknown error"}") }
             )
@@ -174,6 +215,25 @@ fun ProfileScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (state.shouldShowBackupReminder) {
+                item {
+                    SharpCard(padding = 12.dp, backgroundColor = SoftGrayBg) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("BACKUP DUE", style = MaterialTheme.typography.labelLarge)
+                                Text("It's been 14+ days since your last JSON export.", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            SharpOutlinedButton("EXPORT", { exportLauncher.launch("repforge_backup.json") }, height = 38.dp)
+                        }
+                    }
+                }
+            }
+
             if (statusMessage != null) {
                 item {
                     SharpCard(
@@ -300,7 +360,18 @@ fun ProfileScreen(
                     MonoDivider()
                     SettingsToggleRow(Icons.AutoMirrored.Rounded.VolumeUp, "Sound effects", state.prefs.soundEnabled, onSoundChange)
                     MonoDivider()
+                    SettingsToggleRow(Icons.Rounded.RecordVoiceOver, "Voice coach (TTS)", state.prefs.voiceCoachEnabled, onVoiceCoachChange)
+                    MonoDivider()
+                    SettingsToggleRow(Icons.Rounded.Speed, "Tempo pacer (2s / 1s)", state.prefs.tempoPacerEnabled, onTempoPacerChange)
+                    MonoDivider()
                     SettingsToggleRow(Icons.Rounded.Sensors, "Proximity default", state.prefs.proximityDefaultEnabled, onProximityChange)
+                    MonoDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Tune,
+                        label = "Calibrate proximity sensor",
+                        value = "${state.prefs.proximityCooldownMs}ms",
+                        onClick = { showCalibrationDialog = true }
+                    )
                     MonoDivider()
                     Row(
                         modifier = Modifier
@@ -352,6 +423,8 @@ fun ProfileScreen(
                     SettingsRow(Icons.Rounded.HealthAndSafety, "Safety notice", "", onClick = { showSafetyDialog = true })
                     MonoDivider()
                     SettingsRow(Icons.Rounded.Upload, "Export backup JSON", "", onClick = { exportLauncher.launch("repforge_backup.json") })
+                    MonoDivider()
+                    SettingsRow(Icons.Rounded.TableChart, "Export CSV spreadsheet", "", onClick = { csvExportLauncher.launch("repforge_log.csv") })
                     MonoDivider()
                     SettingsRow(Icons.Rounded.Download, "Import backup JSON", "", onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) })
                     MonoDivider()
@@ -513,20 +586,52 @@ fun ProfileScreen(
         )
     }
 
+    if (showCalibrationDialog) {
+        ProximityCalibrationDialog(
+            initialCooldownMs = state.prefs.proximityCooldownMs,
+            initialDwellMs = state.prefs.proximityDwellMs,
+            onDismiss = { showCalibrationDialog = false },
+            onSave = { cooldown, dwell ->
+                showCalibrationDialog = false
+                onProximityCalibrate(cooldown, dwell)
+            }
+        )
+    }
+
     if (pendingImportJson != null) {
         AlertDialog(
-            onDismissRequest = { pendingImportJson = null },
+            onDismissRequest = { pendingImportJson = null; pendingImportPreview = null },
             containerColor = PureWhite,
             title = { Text("IMPORT BACKUP?", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("Replaces current local push-up logs, plan, and badges.", color = TextGray) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pendingImportPreview != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(SoftGrayBg)
+                                .border(1.dp, PureBlack)
+                                .padding(10.dp)
+                        ) {
+                            Text(pendingImportPreview!!, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Text("This replaces your current local push-up logs, plan, and badges.", color = TextGray)
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     val data = pendingImportJson ?: ""
                     pendingImportJson = null
+                    pendingImportPreview = null
                     onImportJson(data)
                 }) { Text("RESTORE", color = PureBlack, fontWeight = FontWeight.Black) }
             },
-            dismissButton = { TextButton(onClick = { pendingImportJson = null }) { Text("CANCEL", color = TextGray) } }
+            dismissButton = {
+                TextButton(onClick = { pendingImportJson = null; pendingImportPreview = null }) {
+                    Text("CANCEL", color = TextGray)
+                }
+            }
         )
     }
 
@@ -596,6 +701,92 @@ private fun SettingsToggleRow(icon: ImageVector, label: String, checked: Boolean
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        SharpToggle(checked = checked, onCheckedChange = onToggle)
+        SharpToggle(checked = checked, onCheckedChange = onToggle, label = label)
     }
+}
+
+@Composable
+private fun ProximityCalibrationDialog(
+    initialCooldownMs: Int,
+    initialDwellMs: Int,
+    onDismiss: () -> Unit,
+    onSave: (cooldownMs: Int, dwellMs: Int) -> Unit
+) {
+    val context = LocalContext.current
+    var cooldown by remember { mutableIntStateOf(initialCooldownMs.coerceIn(400, 1000)) }
+    var dwell by remember { mutableIntStateOf(initialDwellMs.coerceIn(60, 300)) }
+    var isNear by remember { mutableStateOf(false) }
+    var testCount by remember { mutableIntStateOf(0) }
+
+    val sensor = remember(context) {
+        ProximityRepSensor(
+            context = context,
+            cooldownMs = cooldown.toLong(),
+            minNearDurationMs = dwell.toLong(),
+            onRepDetected = { testCount += 1 },
+            onNearChanged = { isNear = it }
+        )
+    }
+    DisposableEffect(cooldown, dwell) {
+        sensor.updateSensitivity(cooldown.toLong(), dwell.toLong())
+        if (sensor.isAvailable) sensor.start()
+        onDispose { sensor.stop() }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = PureWhite,
+        title = { Text("PROXIMITY CALIBRATION", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(74.dp)
+                        .background(if (isNear) PureBlack else SoftGrayBg)
+                        .border(1.5.dp, PureBlack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = when {
+                                !sensor.isAvailable -> "NO PROXIMITY SENSOR"
+                                isNear -> "NEAR • COUNTING"
+                                else -> "WAVE OVER SENSOR"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isNear) PureWhite else PureBlack
+                        )
+                        Text(
+                            text = "Test reps: $testCount",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isNear) PureWhite.copy(alpha = 0.8f) else TextGray
+                        )
+                    }
+                }
+                Text("Cooldown: ${cooldown}ms (prevents double counts)", style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    value = cooldown.toFloat(),
+                    onValueChange = { cooldown = it.toInt() },
+                    valueRange = 400f..1000f,
+                    colors = SliderDefaults.colors(thumbColor = PureBlack, activeTrackColor = PureBlack)
+                )
+                Text("Dwell time: ${dwell}ms (filters quick shadows)", style = MaterialTheme.typography.labelSmall)
+                Slider(
+                    value = dwell.toFloat(),
+                    onValueChange = { dwell = it.toInt() },
+                    valueRange = 60f..300f,
+                    colors = SliderDefaults.colors(thumbColor = PureBlack, activeTrackColor = PureBlack)
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(cooldown, dwell) }) {
+                Text("SAVE", color = PureBlack, fontWeight = FontWeight.Black)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("CANCEL", color = TextGray) }
+        }
+    )
 }

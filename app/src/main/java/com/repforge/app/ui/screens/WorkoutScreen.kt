@@ -61,6 +61,7 @@ import com.repforge.app.domain.model.InProgressSession
 import com.repforge.app.domain.model.WorkoutMode
 import com.repforge.app.domain.model.WorkoutSummary
 import com.repforge.app.sensor.FeedbackHelper
+import com.repforge.app.sensor.OfflineVoiceCoach
 import com.repforge.app.sensor.ProximityRepSensor
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.PushUpAnimationView
@@ -83,8 +84,13 @@ fun WorkoutScreen(
     summary: WorkoutSummary?,
     hapticsEnabled: Boolean,
     soundEnabled: Boolean,
+    voiceCoachDefault: Boolean = false,
+    tempoPacerDefault: Boolean = false,
     proximityDefaultEnabled: Boolean,
+    proximityCooldownMs: Long = 550L,
+    proximityDwellMs: Long = 120L,
     feedbackHelper: FeedbackHelper,
+    voiceCoach: OfflineVoiceCoach? = null,
     onPersistProgress: (InProgressSession?) -> Unit,
     onFinishWorkout: (Long, Int, List<CompletedSetSnapshot>) -> Unit,
     onExit: () -> Unit
@@ -112,6 +118,10 @@ fun WorkoutScreen(
     var isResting by remember { mutableStateOf(restored?.isResting ?: false) }
     var isPaused by remember { mutableStateOf(restored?.isPaused ?: false) }
     var proximityEnabled by remember { mutableStateOf(proximityDefaultEnabled) }
+    var voiceEnabled by remember { mutableStateOf(voiceCoachDefault) }
+    var tempoEnabled by remember { mutableStateOf(tempoPacerDefault) }
+    var tempoPhaseText by remember { mutableStateOf("DOWN • 2S") }
+    var tempoProgress by remember { mutableStateOf(0f) }
     var sensorNear by remember { mutableStateOf(false) }
     var showFinishEarlyDialog by remember { mutableStateOf(false) }
     var tapPulse by remember { mutableLongStateOf(0L) }
@@ -156,6 +166,7 @@ fun WorkoutScreen(
             currentCount = repCounter.count
             tapPulse += 1
             feedbackHelper.repTick(hapticsEnabled, soundEnabled)
+            if (voiceEnabled) voiceCoach?.announceRep(currentCount, currentPlannedSet.target)
             persistNow()
         }
     }
@@ -215,9 +226,11 @@ fun WorkoutScreen(
         }
     }
 
-    val proximitySensor = remember(context) {
+    val proximitySensor = remember(context, proximityCooldownMs, proximityDwellMs) {
         ProximityRepSensor(
             context = context,
+            cooldownMs = proximityCooldownMs,
+            minNearDurationMs = proximityDwellMs,
             onRepDetected = { recordSingleRep() },
             onNearChanged = { sensorNear = it }
         )
@@ -238,12 +251,37 @@ fun WorkoutScreen(
             elapsedSeconds += 1
             if (isResting) {
                 restRemaining -= 1
+                if (voiceEnabled && restRemaining in 1..3) {
+                    voiceCoach?.announceCountdown(restRemaining)
+                }
                 if (restRemaining <= 0) {
                     isResting = false
                     restRemaining = 0
                     feedbackHelper.setComplete(hapticsEnabled, soundEnabled)
+                    if (voiceEnabled) voiceCoach?.announceCountdown(0)
                     persistNow()
                 }
+            }
+        }
+    }
+
+    // Optional Tempo / Cadence Pacer: 2s DOWN -> 1s UP
+    LaunchedEffect(tempoEnabled, isPaused, isResting) {
+        if (!tempoEnabled || isPaused || isResting) {
+            tempoProgress = 0f
+            return@LaunchedEffect
+        }
+        val stepMs = 100L
+        while (tempoEnabled && !isPaused && !isResting) {
+            tempoPhaseText = "DOWN • 2S"
+            for (i in 1..20) {
+                tempoProgress = i / 20f
+                delay(stepMs)
+            }
+            tempoPhaseText = "UP • 1S"
+            for (i in 10 downTo 0) {
+                tempoProgress = i / 10f
+                delay(stepMs)
             }
         }
     }
@@ -338,9 +376,39 @@ fun WorkoutScreen(
                     Spacer(modifier = Modifier.height(20.dp))
                     PushUpAnimationView(
                         exerciseId = exercise.id,
-                        modifier = Modifier.size(140.dp)
+                        modifier = Modifier.size(124.dp)
                     )
-                    Spacer(modifier = Modifier.height(26.dp))
+                    // Edit last set right on the Rest screen
+                    if (completedSets.isNotEmpty()) {
+                        val lastIdx = completedSets.lastIndex
+                        val lastSet = completedSets[lastIdx]
+                        Spacer(modifier = Modifier.height(14.dp))
+                        SharpCard(padding = 12.dp, backgroundColor = SoftGrayBg) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text("LAST SET (SET ${lastIdx + 1})", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                                    Text("${lastSet.completed} / ${lastSet.target} reps", style = MaterialTheme.typography.titleMedium)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SharpOutlinedButton("-1", {
+                                        if (lastSet.completed > 0) {
+                                            completedSets[lastIdx] = lastSet.copy(completed = lastSet.completed - 1)
+                                            persistNow()
+                                        }
+                                    }, height = 38.dp)
+                                    SharpOutlinedButton("+1", {
+                                        completedSets[lastIdx] = lastSet.copy(completed = lastSet.completed + 1)
+                                        persistNow()
+                                    }, height = 38.dp)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(18.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SharpOutlinedButton("+15 SEC", { restRemaining += 15; persistNow() }, Modifier.weight(1f), height = 52.dp)
                         SharpPrimaryButton("SKIP REST", { isResting = false; restRemaining = 0; persistNow() }, Modifier.weight(1f), height = 52.dp)
@@ -370,31 +438,59 @@ fun WorkoutScreen(
                                 color = TextGray
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier
-                                    .background(if (proximityEnabled && proximitySensor.isAvailable) PureBlack else PureWhite)
-                                    .border(1.dp, PureBlack)
-                                    .clickable { proximityEnabled = !proximityEnabled }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Sensors,
-                                    contentDescription = null,
-                                    tint = if (proximityEnabled && proximitySensor.isAvailable) PureWhite else PureBlack,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = when {
-                                        !proximitySensor.isAvailable -> "NO SENSOR • TAP"
-                                        proximityEnabled && sensorNear -> "SENSOR: NEAR"
-                                        proximityEnabled -> "HANDS-FREE ON"
-                                        else -> "HANDS-FREE OFF"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (proximityEnabled && proximitySensor.isAvailable) PureWhite else PureBlack
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .background(if (proximityEnabled && proximitySensor.isAvailable) PureBlack else PureWhite)
+                                        .border(1.dp, PureBlack)
+                                        .clickable { proximityEnabled = !proximityEnabled }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Sensors,
+                                        contentDescription = null,
+                                        tint = if (proximityEnabled && proximitySensor.isAvailable) PureWhite else PureBlack,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = when {
+                                            !proximitySensor.isAvailable -> "TAP ONLY"
+                                            proximityEnabled && sensorNear -> "NEAR"
+                                            proximityEnabled -> "PROX ON"
+                                            else -> "PROX OFF"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (proximityEnabled && proximitySensor.isAvailable) PureWhite else PureBlack
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .background(if (tempoEnabled) PureBlack else PureWhite)
+                                        .border(1.dp, PureBlack)
+                                        .clickable { tempoEnabled = !tempoEnabled }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (tempoEnabled) "PACER ON" else "PACER",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (tempoEnabled) PureWhite else PureBlack
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .background(if (voiceEnabled) PureBlack else PureWhite)
+                                        .border(1.dp, PureBlack)
+                                        .clickable { voiceEnabled = !voiceEnabled }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (voiceEnabled) "TTS ON" else "TTS",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (voiceEnabled) PureWhite else PureBlack
+                                    )
+                                }
                             }
                         }
                     }
@@ -441,6 +537,28 @@ fun WorkoutScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = zoneFg
                             )
+                            if (tempoEnabled && !isPaused) {
+                                Spacer(modifier = Modifier.height(22.dp))
+                                Text(
+                                    text = tempoPhaseText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = zoneFg
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.65f)
+                                        .height(6.dp)
+                                        .background(zoneFg.copy(alpha = 0.25f))
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(tempoProgress.coerceIn(0f, 1f))
+                                            .height(6.dp)
+                                            .background(zoneFg)
+                                    )
+                                }
+                            }
                         }
                     }
 

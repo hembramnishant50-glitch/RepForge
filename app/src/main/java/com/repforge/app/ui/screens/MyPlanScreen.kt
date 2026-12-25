@@ -129,6 +129,29 @@ fun MyPlanScreen(
                 }
             }
 
+            if (state.shouldShowBackupReminder) {
+                item {
+                    SharpCard(padding = 12.dp, backgroundColor = SoftGrayBg) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("BACKUP REMINDER", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    "Export a JSON backup in Profile to protect your streak.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextGray
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            SharpOutlinedButton("OPEN", onOpenProfile, height = 38.dp)
+                        }
+                    }
+                }
+            }
+
             if (state.restoredSession != null) {
                 item {
                     SharpCard(padding = 14.dp, borderWidth = 2.dp) {
