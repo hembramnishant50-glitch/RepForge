@@ -1,30 +1,36 @@
 # AGENTS.md — RepForge AI Assistant Quick Guide
 
-**RepForge** is a **100% offline, push-up-challenge-only** Android app with a **brutalist Black & White, 0dp sharp-corner** UI (Kotlin, Jetpack Compose, Material 3, MVVM, Room, DataStore).
+**RepForge** (`v1.1.1`, `versionCode = 6`) is a **100% offline, push-up-challenge-only, MIT-licensed open-source** Android app with a **brutalist Black & White, `0.dp` sharp-corner** UI (Kotlin `2.1.21`, Jetpack Compose, Material 3, MVVM, Room `v2`, DataStore).
 
 ## Essential Commands
 ```bash
-./gradlew testDebugUnitTest   # Run all 30 unit tests
+./gradlew testDebugUnitTest   # Run all 30 unit tests (5 suites)
+./gradlew lintDebug           # Full Android Lint audit (must stay 0 errors)
 ./gradlew assembleDebug       # Build debug APK (~20 MB)
 ./gradlew assembleRelease     # Build R8-minified release APK (~1.8 MB)
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+> **Note:** Run `assembleDebug` and `assembleRelease` sequentially (not in the same Gradle invocation) to avoid a parallel KSP Room schema write race on `app/schemas/.../2.json`.
+
 ## Non-Negotiable Invariants
 1. **100% Offline**: Never add `INTERNET`, `ACCESS_NETWORK_STATE`, ads, analytics, or network libs.
 2. **Push-Ups Only**: `ExerciseCatalog.all` contains ONLY `standard_pushup`. Do not add unrelated exercises.
-3. **Pure B&W Sharp UI**: `#FFFFFF` background, `#000000` ink/borders, `0.dp` corner radius inside the app (`SharpShapes`, `SharpToggle`).
-4. **Borderless Widgets (Zero Inner Squares)**: Home-screen widgets (`widget/*`) use borderless `24dp` canvases, circles, rings, and rounded capsules — never add square borders or boxed tiles inside widgets.
+3. **Pure B&W Sharp UI**: `#FFFFFF` background, `#000000` ink/borders, `0.dp` corner radius inside the app (`SharpShapes`, `SharpToggle`). No rainbow confetti or card suit symbols (`♠ ♥ ♦ ♣`).
+4. **Borderless Widgets & RemoteViews Safety**: Home-screen widgets (`widget/*`) use borderless `24dp` canvases, circles, rings, and rounded capsules — **zero inner squares**. Never use raw `<View>` tags inside `widget_*.xml` (use `<ImageView>` dividers so Android `RemoteViews` never throws `InflateException`).
 5. **Simple Launcher Icon**: Centered black push-up figure on pure white background with no outer square.
-6. **Exact Rep Counting**: 1 tap on the workout zone adds **exact +1 rep** via `RepCounter.tap()`.
-7. **Rest Days & Freezes**: Always replay full workout history with `StreakEngine.INITIAL_FREEZE_TOKENS` to avoid double-spending freeze tokens; keep max-3 token cap.
-8. **Zero Fake Data**: Every stat, chart, insight, and heatmap cell comes strictly from Room/DataStore.
+6. **Exact Rep Counting**: 1 tap on the workout zone adds **exact +1 rep** via `RepCounter.tap()`. Keep `hasFinished` one-shot guard and `BackHandler` in `WorkoutScreen.kt`.
+7. **Rest Days & Freeze Consistency**: Always replay full workout history with `(StreakEngine.INITIAL_FREEZE_TOKENS + prefs.bonusFreezeTokens).coerceAtMost(StreakEngine.MAX_FREEZE_TOKENS)` across repository, `deleteSession()`, `RecoveryEngine`, and `RepForgeWidgetProvider`.
+8. **Zero Fake Data & Non-Destructive Room Migrations**: Every stat, chart, heatmap cell, and insight comes strictly from Room/DataStore. Always write explicit `Migration` objects when bumping `RepForgeDatabase` version (currently `v2` via `MIGRATION_1_2`).
+9. **Earned Badges Only**: Gate completion badges on actual completion (e.g., `DECK_COMPLETE` requires clearing the full deck; `SALLY_SURVIVOR` requires `durationSeconds >= 170`).
 
 ## Key Files
-- Screens: `MyPlanScreen.kt`, `ChallengesScreen.kt`, `PracticeScreen.kt`, `ProfileScreen.kt`, `WidgetsScreen.kt`, `WorkoutScreen.kt`, `OnboardingScreen.kt`, `SplashScreen.kt`
-- Theme/Design: `ui/theme/{Color,Type,Theme}.kt`, `ui/components/{CommonComponents,Charts,ExerciseGraphics}.kt`
-- Engines: `domain/engine/{RepCounter,PlanProgressionEngine,StreakEngine,XpEngine,AnalyticsEngine}.kt`
-- Sensors/Audio: `sensor/{ProximityRepSensor,OfflineVoiceCoach,FeedbackHelper}.kt`
-- Widgets: `widget/{RepForgeWidgetProvider,WidgetGraphicRenderer}.kt` + `res/layout/widget_repforge*.xml` (7 providers including 1-tap background `+5/+10` Quick Log)
-- Backup/CI: `data/backup/BackupManager.kt` (JSON + CSV), `.github/workflows/android.yml`
-- More docs: [`docs/PLANNING.md`](docs/PLANNING.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MINDMAPS.md`](docs/MINDMAPS.md)
+- **Screens (`ui/screens/`):** `SplashScreen.kt`, `OnboardingScreen.kt`, `MyPlanScreen.kt` (Recovery Readiness + animated path), `ChallengesScreen.kt` (Daily, Route, 30-Day, 100-Split, EMOM, AMRAP, Death By, Sally Up, Deck, Pyramid, Weekend Boss, Streak Revival, Custom Templates, Seasonal 10K Club, Ghost Mode), `PracticeScreen.kt` (PB & AMRAP curves, heatmap, Monthly PNG share, expandable history w/ quality tags & PR/BOSS stamps), `ProfileScreen.kt` (GTG, Metronome BPM, Warm-Up, Left-Handed, Hold-to-Finish, Weekly Report, Freeze Shop, 3D Flip Badges, Sensor Calibration, Backup), `WidgetsScreen.kt` (7 live previews), `WorkoutScreen.kt`
+- **Theme & Components:** `ui/theme/{Color,Type,Theme}.kt`, `ui/components/{CommonComponents,Charts,ExerciseGraphics,MotionComponents,UnlockAnimations}.kt`
+- **Engines (`domain/engine/`):** `RepCounter.kt`, `PlanProgressionEngine.kt`, `StreakEngine.kt`, `RecoveryEngine.kt`, `SmartRestEngine.kt`, `XpEngine.kt`, `AnalyticsEngine.kt`
+- **Data (`data/`):** `local/{Entities,Daos,RepForgeDatabase}.kt` (schema `v2`), `prefs/UserPreferences.kt`, `backup/BackupManager.kt` (JSON schema `v2` + CSV w/ `quality`), `repository/RepForgeRepository.kt`
+- **Sensors / Audio:** `sensor/{ProximityRepSensor,OfflineVoiceCoach,FeedbackHelper}.kt`
+- **Reminders / Sharing:** `reminders/{NotificationHelper,ReminderScheduler,Receivers,GreaseTheGroove,WeeklyReport}.kt`, `share/MonthlyPosterGenerator.kt` (`FileProvider` + `res/xml/file_paths.xml`)
+- **Widgets (`widget/`):** `RepForgeWidgetProvider.kt` (7 providers incl. background `+5/+10` `RepForgeQuickLogWidgetProvider` + `QuickLogWidgetReceiver`), `WidgetGraphicRenderer.kt`, `res/layout/widget_repforge*.xml`
+- **CI / Open Source:** `.github/workflows/android.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`, [`README.md`](README.md)
+- **More Docs:** [`docs/PLANNING.md`](docs/PLANNING.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MINDMAPS.md`](docs/MINDMAPS.md)
