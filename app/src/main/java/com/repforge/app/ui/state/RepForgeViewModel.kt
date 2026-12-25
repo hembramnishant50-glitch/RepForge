@@ -26,6 +26,7 @@ import com.repforge.app.domain.model.WorkoutMode
 import com.repforge.app.domain.model.WorkoutSummary
 import com.repforge.app.reminders.NotificationHelper
 import com.repforge.app.reminders.ReminderScheduler
+import com.repforge.app.ui.components.formatTime12Hour
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -363,7 +364,7 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.setReminder(enabled, hour, minute)
             ReminderScheduler.scheduleDaily(app, enabled, hour, minute)
-            _statusMessage.value = if (enabled) "Reminder set for %02d:%02d daily.".format(hour, minute)
+            _statusMessage.value = if (enabled) "Reminder set for ${formatTime12Hour(hour, minute)} daily."
             else "Reminder turned off."
         }
     }

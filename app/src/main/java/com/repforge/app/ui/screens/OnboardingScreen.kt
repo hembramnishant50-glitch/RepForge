@@ -50,6 +50,7 @@ import com.repforge.app.ui.components.SharpPrimaryButton
 import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpTag
 import com.repforge.app.ui.components.SharpToggle
+import com.repforge.app.ui.components.formatTime12Hour
 import com.repforge.app.ui.theme.HairlineGray
 import com.repforge.app.ui.theme.PureBlack
 import com.repforge.app.ui.theme.PureWhite
@@ -321,7 +322,7 @@ private fun PushUpAssessmentStep(
                     Column {
                         Text("DAILY REMINDER", style = MaterialTheme.typography.labelLarge)
                         Text(
-                            "%02d:%02d local time".format(reminderHour, reminderMinute),
+                            "${formatTime12Hour(reminderHour, reminderMinute)} local time",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextGray
                         )
@@ -334,6 +335,7 @@ private fun PushUpAssessmentStep(
                         SharpOutlinedButton("-1 HR", { onHourChange((reminderHour + 23) % 24) }, Modifier.weight(1f))
                         SharpOutlinedButton("+1 HR", { onHourChange((reminderHour + 1) % 24) }, Modifier.weight(1f))
                         SharpOutlinedButton("+15M", { onMinuteChange((reminderMinute + 15) % 60) }, Modifier.weight(1f))
+                        SharpOutlinedButton(if (reminderHour < 12) "PM" else "AM", { onHourChange((reminderHour + 12) % 24) }, Modifier.weight(0.8f))
                     }
                 }
             }

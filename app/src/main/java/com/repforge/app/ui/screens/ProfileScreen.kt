@@ -1,6 +1,8 @@
 package com.repforge.app.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,11 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Sensors
@@ -64,6 +68,7 @@ import com.repforge.app.ui.components.SharpCard
 import com.repforge.app.ui.components.SharpOutlinedButton
 import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpToggle
+import com.repforge.app.ui.components.formatTime12Hour
 import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.theme.HairlineGray
 import com.repforge.app.ui.theme.LightGrayBox
@@ -113,6 +118,17 @@ fun ProfileScreen(
         if (uri != null) {
             val txt = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
             if (!txt.isNullOrBlank()) pendingImportJson = txt
+        }
+    }
+
+    val issuesUrl = "https://github.com/hembramnishant50-glitch/RepForge/issues"
+
+    fun openExternalUrl(url: String) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
         }
     }
 
@@ -249,7 +265,7 @@ fun ProfileScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Notifications,
                         label = "Daily reminder",
-                        value = if (state.prefs.reminderEnabled) "%02d:%02d".format(state.prefs.reminderHour, state.prefs.reminderMinute) else "Off",
+                        value = if (state.prefs.reminderEnabled) formatTime12Hour(state.prefs.reminderHour, state.prefs.reminderMinute) else "Off",
                         onClick = { showReminderDialog = true }
                     )
                     MonoDivider()
@@ -277,6 +293,27 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         SharpOutlinedButton("+5", { onDailyGoalChange((state.prefs.dailyRepGoal + 5).coerceAtMost(500)) }, height = 38.dp)
                     }
+                }
+            }
+
+            // SUPPORT / REPORT BUG (opens GitHub Issues in device browser — zero INTERNET permission in app)
+            item {
+                Text("SUPPORT & FEEDBACK", style = MaterialTheme.typography.labelLarge, color = TextGray)
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(modifier = Modifier.fillMaxWidth().background(SoftGrayBg)) {
+                    SettingsRow(
+                        icon = Icons.Rounded.BugReport,
+                        label = "Report a bug",
+                        value = "GitHub",
+                        onClick = { openExternalUrl("$issuesUrl/new?labels=bug") }
+                    )
+                    MonoDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Feedback,
+                        label = "Feature request / Issues",
+                        value = "Issues",
+                        onClick = { openExternalUrl(issuesUrl) }
+                    )
                 }
             }
 
@@ -342,7 +379,11 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Enabled (%02d:%02d)".format(state.prefs.reminderHour, state.prefs.reminderMinute))
+                        Text(
+                            if (state.prefs.reminderEnabled) formatTime12Hour(state.prefs.reminderHour, state.prefs.reminderMinute)
+                            else "Off (${formatTime12Hour(state.prefs.reminderHour, state.prefs.reminderMinute)})",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black)
+                        )
                         SharpToggle(
                             checked = state.prefs.reminderEnabled,
                             onCheckedChange = { en ->
@@ -362,8 +403,14 @@ fun ProfileScreen(
                         SharpOutlinedButton("+15M", {
                             onReminderChange(state.prefs.reminderEnabled, state.prefs.reminderHour, (state.prefs.reminderMinute + 15) % 60)
                         }, Modifier.weight(1f), height = 40.dp)
-                        SharpOutlinedButton("TEST", onSendTestNotification, Modifier.weight(1f), height = 40.dp)
+                        SharpOutlinedButton(
+                            if (state.prefs.reminderHour < 12) "PM" else "AM",
+                            { onReminderChange(state.prefs.reminderEnabled, (state.prefs.reminderHour + 12) % 24, state.prefs.reminderMinute) },
+                            Modifier.weight(0.9f),
+                            height = 40.dp
+                        )
                     }
+                    SharpOutlinedButton("SEND TEST NOTIFICATION", onSendTestNotification, Modifier.fillMaxWidth(), height = 42.dp)
                 }
             },
             confirmButton = { TextButton(onClick = { showReminderDialog = false }) { Text("DONE", color = PureBlack, fontWeight = FontWeight.Black) } }

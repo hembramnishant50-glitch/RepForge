@@ -294,3 +294,16 @@ fun formatDuration(totalSeconds: Int): String {
     val secs = safe % 60
     return "%02d:%02d".format(mins, secs)
 }
+
+/** Formats 24-hour (0..23, 0..59) time as crisp 12-hour AM/PM (e.g. "7:00 PM"). */
+fun formatTime12Hour(hour24: Int, minute: Int): String {
+    val h = ((hour24 % 24) + 24) % 24
+    val m = ((minute % 60) + 60) % 60
+    val period = if (h < 12) "AM" else "PM"
+    val h12 = when {
+        h == 0 -> 12
+        h > 12 -> h - 12
+        else -> h
+    }
+    return "%d:%02d %s".format(h12, m, period)
+}

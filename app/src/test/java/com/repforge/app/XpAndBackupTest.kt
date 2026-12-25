@@ -9,6 +9,7 @@ import com.repforge.app.domain.model.BadgeId
 import com.repforge.app.domain.model.CompletedSetSnapshot
 import com.repforge.app.domain.model.ExerciseCatalog
 import com.repforge.app.domain.model.WorkoutMode
+import com.repforge.app.ui.components.formatTime12Hour
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,6 +52,15 @@ class XpAndBackupTest {
         assertTrue(badges.contains(BadgeId.STREAK_7))
         assertTrue(badges.contains(BadgeId.CENTURY_SET))
         assertTrue(badges.contains(BadgeId.DAY_30_FINISHER))
+    }
+
+    @Test
+    fun twelveHourAmPmFormattingIsExact() {
+        assertEquals("12:00 AM", formatTime12Hour(0, 0))
+        assertEquals("9:05 AM", formatTime12Hour(9, 5))
+        assertEquals("12:00 PM", formatTime12Hour(12, 0))
+        assertEquals("7:00 PM", formatTime12Hour(19, 0))
+        assertEquals("11:45 PM", formatTime12Hour(23, 45))
     }
 
     @Test
