@@ -98,7 +98,7 @@ class XpAndBackupTest {
         assertTrue(summary.formatLabel().contains("17 reps"))
 
         val csv = BackupSerializer.exportCsv(listOf(session), sets)
-        assertTrue(csv.startsWith("date,title,mode,total_reps,duration_seconds,xp_earned,set_splits"))
+        assertTrue(csv.startsWith("date,title,mode,total_reps,duration_seconds,xp_earned,quality,set_splits"))
         assertTrue(csv.contains("\"6/6 / 6/6 / 5/5\""))
     }
 

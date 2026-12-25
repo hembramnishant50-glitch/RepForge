@@ -3,6 +3,7 @@ package com.repforge.app.widget
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -81,7 +82,8 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
                     RepForgeRingWidgetProvider::class.java to { s: WidgetStats -> buildRingViews(context, s) },
                     RepForgeDarkStreakWidgetProvider::class.java to { s: WidgetStats -> buildDarkViews(context, s) },
                     RepForgeWeeklyWidgetProvider::class.java to { s: WidgetStats -> buildWeeklyViews(context, s) },
-                    RepForgeTodayPlanWidgetProvider::class.java to { s: WidgetStats -> buildPlanViews(context, s) }
+                    RepForgeTodayPlanWidgetProvider::class.java to { s: WidgetStats -> buildPlanViews(context, s) },
+                    RepForgeQuickLogWidgetProvider::class.java to { s: WidgetStats -> buildQuickLogViews(context, s) }
                 )
                 val active = providers.mapNotNull { (cls, builder) ->
                     val ids = manager.getAppWidgetIds(ComponentName(context, cls))
@@ -276,6 +278,51 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
                 setTextViewText(R.id.widget_plan_day_num, "D${stats.planDayNumber}")
                 setTextViewText(R.id.widget_plan_title, title)
                 setTextViewText(R.id.widget_plan_sets, stats.planSetsLabel)
+            }
+        }
+
+        private fun quickLogPendingIntent(context: Context, requestCode: Int, reps: Int): PendingIntent {
+            val intent = Intent(context, QuickLogWidgetReceiver::class.java).apply {
+                putExtra("reps", reps)
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
+        fun buildQuickLogViews(context: Context, stats: WidgetStats): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_repforge_quicklog).apply {
+                setOnClickPendingIntent(R.id.widget_ql_root, launchPendingIntent(context, 70, null))
+                setOnClickPendingIntent(R.id.widget_ql_plus5, quickLogPendingIntent(context, 71, 5))
+                setOnClickPendingIntent(R.id.widget_ql_plus10, quickLogPendingIntent(context, 72, 10))
+                setTextViewText(R.id.widget_ql_today, stats.todayReps.toString())
+            }
+        }
+    }
+}
+
+class RepForgeQuickLogWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        with(RepForgeWidgetProvider) {
+            updateAsync(context, appWidgetManager, appWidgetIds) { buildQuickLogViews(context, it) }
+        }
+    }
+}
+
+class QuickLogWidgetReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
+        val reps = intent.getIntExtra("reps", 5).coerceIn(1, 50)
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val app = context.applicationContext as RepForgeApp
+                app.container.repository.logQuickMicroSet(reps, "QUICK LOG (+$reps)")
+                RepForgeWidgetProvider.refreshAll(context)
+            } finally {
+                pending.finish()
             }
         }
     }

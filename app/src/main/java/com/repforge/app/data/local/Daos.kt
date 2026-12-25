@@ -35,6 +35,9 @@ interface WorkoutDao {
     @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
     suspend fun deleteSessionById(sessionId: Long)
 
+    @Query("UPDATE workout_sessions SET qualityTag = :tag WHERE id = :sessionId")
+    suspend fun updateSessionQualityTag(sessionId: Long, tag: String?)
+
     @Query("DELETE FROM workout_sessions")
     suspend fun clearSessions()
 
@@ -111,5 +114,26 @@ interface BadgeDao {
     suspend fun insertAll(badges: List<UnlockedBadgeEntity>)
 
     @Query("DELETE FROM unlocked_badges")
+    suspend fun clearAll()
+}
+
+@Dao
+interface CustomTemplateDao {
+    @Query("SELECT * FROM custom_templates ORDER BY createdAtMillis DESC")
+    fun observeAll(): Flow<List<CustomTemplateEntity>>
+
+    @Query("SELECT * FROM custom_templates ORDER BY createdAtMillis DESC")
+    suspend fun getAllOnce(): List<CustomTemplateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(template: CustomTemplateEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(templates: List<CustomTemplateEntity>)
+
+    @Query("DELETE FROM custom_templates WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM custom_templates")
     suspend fun clearAll()
 }

@@ -42,7 +42,28 @@ data class UserPrefsData(
     val reminderMinute: Int = 0,
     val lastDailyChallengeCompletedEpoch: Long = -1L,
     val lastBackupExportEpoch: Long = -1L,
-    val inProgressSessionJson: String = ""
+    val inProgressSessionJson: String = "",
+    // Grease the Groove daytime micro-sets
+    val gtgEnabled: Boolean = false,
+    val gtgIntervalHours: Int = 2,
+    val gtgStartHour: Int = 9,
+    val gtgEndHour: Int = 19,
+    val gtgRepsPerSet: Int = 8,
+    // Challenge preferences & records
+    val split100Target: Int = 100,
+    val bestDeckSeconds: Int = 0,
+    val bestAmrap60: Int = 0,
+    val bestAmrap120: Int = 0,
+    val bestAmrap180: Int = 0,
+    val lastStreakRevivalEpoch: Long = -1L,
+    // v1.1.0 workout controls & reports
+    val metronomeEnabled: Boolean = false,
+    val metronomeBpm: Int = 60,
+    val leftHandedMode: Boolean = false,
+    val holdToFinishEnabled: Boolean = false,
+    val warmUpEnabled: Boolean = true,
+    val weeklyReportEnabled: Boolean = true,
+    val bonusFreezeTokens: Int = 0
 )
 
 class UserPreferences(private val context: Context) {
@@ -74,6 +95,24 @@ class UserPreferences(private val context: Context) {
         val LAST_DAILY_EPOCH = longPreferencesKey("last_daily_epoch")
         val LAST_BACKUP_EPOCH = longPreferencesKey("last_backup_epoch")
         val IN_PROGRESS_SESSION = stringPreferencesKey("in_progress_session_json")
+        val GTG_ENABLED = booleanPreferencesKey("gtg_enabled")
+        val GTG_INTERVAL_HOURS = intPreferencesKey("gtg_interval_hours")
+        val GTG_START_HOUR = intPreferencesKey("gtg_start_hour")
+        val GTG_END_HOUR = intPreferencesKey("gtg_end_hour")
+        val GTG_REPS_PER_SET = intPreferencesKey("gtg_reps_per_set")
+        val SPLIT_100_TARGET = intPreferencesKey("split_100_target")
+        val BEST_DECK_SECONDS = intPreferencesKey("best_deck_seconds")
+        val BEST_AMRAP_60 = intPreferencesKey("best_amrap_60")
+        val BEST_AMRAP_120 = intPreferencesKey("best_amrap_120")
+        val BEST_AMRAP_180 = intPreferencesKey("best_amrap_180")
+        val LAST_REVIVAL_EPOCH = longPreferencesKey("last_streak_revival_epoch")
+        val METRONOME_ENABLED = booleanPreferencesKey("metronome_enabled")
+        val METRONOME_BPM = intPreferencesKey("metronome_bpm")
+        val LEFT_HANDED_MODE = booleanPreferencesKey("left_handed_mode")
+        val HOLD_TO_FINISH = booleanPreferencesKey("hold_to_finish")
+        val WARM_UP_ENABLED = booleanPreferencesKey("warm_up_enabled")
+        val WEEKLY_REPORT_ENABLED = booleanPreferencesKey("weekly_report_enabled")
+        val BONUS_FREEZE_TOKENS = intPreferencesKey("bonus_freeze_tokens")
     }
 
     val prefsFlow: Flow<UserPrefsData> = context.dataStore.data.map { p ->
@@ -101,7 +140,25 @@ class UserPreferences(private val context: Context) {
             reminderMinute = p[Keys.REMINDER_MINUTE] ?: 0,
             lastDailyChallengeCompletedEpoch = p[Keys.LAST_DAILY_EPOCH] ?: -1L,
             lastBackupExportEpoch = p[Keys.LAST_BACKUP_EPOCH] ?: -1L,
-            inProgressSessionJson = p[Keys.IN_PROGRESS_SESSION] ?: ""
+            inProgressSessionJson = p[Keys.IN_PROGRESS_SESSION] ?: "",
+            gtgEnabled = p[Keys.GTG_ENABLED] ?: false,
+            gtgIntervalHours = p[Keys.GTG_INTERVAL_HOURS] ?: 2,
+            gtgStartHour = p[Keys.GTG_START_HOUR] ?: 9,
+            gtgEndHour = p[Keys.GTG_END_HOUR] ?: 19,
+            gtgRepsPerSet = p[Keys.GTG_REPS_PER_SET] ?: 8,
+            split100Target = p[Keys.SPLIT_100_TARGET] ?: 100,
+            bestDeckSeconds = p[Keys.BEST_DECK_SECONDS] ?: 0,
+            bestAmrap60 = p[Keys.BEST_AMRAP_60] ?: 0,
+            bestAmrap120 = p[Keys.BEST_AMRAP_120] ?: 0,
+            bestAmrap180 = p[Keys.BEST_AMRAP_180] ?: 0,
+            lastStreakRevivalEpoch = p[Keys.LAST_REVIVAL_EPOCH] ?: -1L,
+            metronomeEnabled = p[Keys.METRONOME_ENABLED] ?: false,
+            metronomeBpm = p[Keys.METRONOME_BPM] ?: 60,
+            leftHandedMode = p[Keys.LEFT_HANDED_MODE] ?: false,
+            holdToFinishEnabled = p[Keys.HOLD_TO_FINISH] ?: false,
+            warmUpEnabled = p[Keys.WARM_UP_ENABLED] ?: true,
+            weeklyReportEnabled = p[Keys.WEEKLY_REPORT_ENABLED] ?: true,
+            bonusFreezeTokens = p[Keys.BONUS_FREEZE_TOKENS] ?: 0
         )
     }
 
@@ -213,6 +270,87 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { it[Keys.DAILY_REP_GOAL] = goal.coerceIn(10, 500) }
     }
 
+    suspend fun setGreaseTheGroove(
+        enabled: Boolean,
+        intervalHours: Int,
+        startHour: Int,
+        endHour: Int,
+        repsPerSet: Int
+    ) {
+        context.dataStore.edit { p ->
+            p[Keys.GTG_ENABLED] = enabled
+            p[Keys.GTG_INTERVAL_HOURS] = intervalHours.coerceIn(1, 6)
+            p[Keys.GTG_START_HOUR] = startHour.coerceIn(5, 21)
+            p[Keys.GTG_END_HOUR] = endHour.coerceIn(startHour + 1, 23)
+            p[Keys.GTG_REPS_PER_SET] = repsPerSet.coerceIn(3, 50)
+        }
+    }
+
+    suspend fun setSplit100Target(target: Int) {
+        context.dataStore.edit { it[Keys.SPLIT_100_TARGET] = target.coerceIn(50, 300) }
+    }
+
+    suspend fun updateBestDeckSeconds(seconds: Int) {
+        context.dataStore.edit { p ->
+            val prev = p[Keys.BEST_DECK_SECONDS] ?: 0
+            if (seconds > 0 && (prev == 0 || seconds < prev)) {
+                p[Keys.BEST_DECK_SECONDS] = seconds
+            }
+        }
+    }
+
+    suspend fun updateBestAmrap(durationSeconds: Int, reps: Int) {
+        context.dataStore.edit { p ->
+            val key = when (durationSeconds) {
+                60 -> Keys.BEST_AMRAP_60
+                120 -> Keys.BEST_AMRAP_120
+                else -> Keys.BEST_AMRAP_180
+            }
+            if (reps > (p[key] ?: 0)) p[key] = reps
+        }
+    }
+
+    suspend fun markStreakRevivalCompleted(epochDay: Long) {
+        context.dataStore.edit { it[Keys.LAST_REVIVAL_EPOCH] = epochDay }
+    }
+
+    suspend fun setMetronome(enabled: Boolean, bpm: Int) {
+        context.dataStore.edit { p ->
+            p[Keys.METRONOME_ENABLED] = enabled
+            p[Keys.METRONOME_BPM] = bpm.coerceIn(40, 100)
+        }
+    }
+
+    suspend fun setLeftHandedMode(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LEFT_HANDED_MODE] = enabled }
+    }
+
+    suspend fun setHoldToFinish(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HOLD_TO_FINISH] = enabled }
+    }
+
+    suspend fun setWarmUpEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WARM_UP_ENABLED] = enabled }
+    }
+
+    suspend fun setWeeklyReportEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WEEKLY_REPORT_ENABLED] = enabled }
+    }
+
+    suspend fun buyFreezeWithXp(costXp: Int): Boolean {
+        var bought = false
+        context.dataStore.edit { p ->
+            val currentXp = p[Keys.TOTAL_XP] ?: 0
+            val currentBonus = p[Keys.BONUS_FREEZE_TOKENS] ?: 0
+            if (currentXp >= costXp && currentBonus < 3) {
+                p[Keys.TOTAL_XP] = currentXp - costXp
+                p[Keys.BONUS_FREEZE_TOKENS] = currentBonus + 1
+                bought = true
+            }
+        }
+        return bought
+    }
+
     suspend fun saveInProgressSession(session: InProgressSession?) {
         val encoded = if (session == null) "" else gson.toJson(session)
         context.dataStore.edit { it[Keys.IN_PROGRESS_SESSION] = encoded }
@@ -249,6 +387,24 @@ class UserPreferences(private val context: Context) {
             p[Keys.LAST_DAILY_EPOCH] = data.lastDailyChallengeCompletedEpoch
             p[Keys.LAST_BACKUP_EPOCH] = data.lastBackupExportEpoch
             p[Keys.IN_PROGRESS_SESSION] = ""
+            p[Keys.GTG_ENABLED] = data.gtgEnabled
+            p[Keys.GTG_INTERVAL_HOURS] = data.gtgIntervalHours
+            p[Keys.GTG_START_HOUR] = data.gtgStartHour
+            p[Keys.GTG_END_HOUR] = data.gtgEndHour
+            p[Keys.GTG_REPS_PER_SET] = data.gtgRepsPerSet
+            p[Keys.SPLIT_100_TARGET] = data.split100Target
+            p[Keys.BEST_DECK_SECONDS] = data.bestDeckSeconds
+            p[Keys.BEST_AMRAP_60] = data.bestAmrap60
+            p[Keys.BEST_AMRAP_120] = data.bestAmrap120
+            p[Keys.BEST_AMRAP_180] = data.bestAmrap180
+            p[Keys.LAST_REVIVAL_EPOCH] = data.lastStreakRevivalEpoch
+            p[Keys.METRONOME_ENABLED] = data.metronomeEnabled
+            p[Keys.METRONOME_BPM] = data.metronomeBpm
+            p[Keys.LEFT_HANDED_MODE] = data.leftHandedMode
+            p[Keys.HOLD_TO_FINISH] = data.holdToFinishEnabled
+            p[Keys.WARM_UP_ENABLED] = data.warmUpEnabled
+            p[Keys.WEEKLY_REPORT_ENABLED] = data.weeklyReportEnabled
+            p[Keys.BONUS_FREEZE_TOKENS] = data.bonusFreezeTokens
         }
     }
 

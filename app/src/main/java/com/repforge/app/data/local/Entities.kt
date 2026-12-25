@@ -23,7 +23,8 @@ data class WorkoutSessionEntity(
     val challengeDayNumber: Int? = null,
     val isMaxTest: Boolean = false,
     val ghostWon: Boolean? = null,
-    val adaptationNote: String? = null
+    val adaptationNote: String? = null,
+    val qualityTag: String? = null
 )
 
 @Entity(
@@ -123,3 +124,16 @@ data class UnlockedBadgeEntity(
     @PrimaryKey val badgeId: String,
     val unlockedAtMillis: Long
 )
+
+@Entity(tableName = "custom_templates")
+data class CustomTemplateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val setsCsv: String,
+    val restSeconds: Int,
+    val createdAtMillis: Long = System.currentTimeMillis()
+) {
+    val setsList: List<Int>
+        get() = if (setsCsv.isBlank()) listOf(10, 10, 10)
+        else setsCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.ifEmpty { listOf(10, 10, 10) }
+}

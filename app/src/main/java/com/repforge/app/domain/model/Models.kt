@@ -19,6 +19,13 @@ enum class FitnessGoal(val label: String, val subtitle: String) {
     ROAD_TO_100("100 Push-Ups", "Build from your current max to 100 consecutive reps")
 }
 
+enum class FormQuality(val label: String) {
+    STRICT("STRICT"),
+    CLEAN("CLEAN"),
+    GRIND("GRIND"),
+    PARTIAL("PARTIAL")
+}
+
 enum class WorkoutMode {
     ROAD_TO_100,
     QUICK_PUSHUP,
@@ -26,7 +33,16 @@ enum class WorkoutMode {
     WEEKLY_ROUTE,
     CHALLENGE_30_DAY,
     GHOST_MODE,
-    MAX_TEST
+    MAX_TEST,
+    EMOM,
+    AMRAP,
+    DEATH_BY_PUSHUPS,
+    BRING_SALLY_UP,
+    DECK_OF_CARDS,
+    PYRAMID,
+    WEEKEND_BOSS,
+    STREAK_REVIVAL,
+    CUSTOM_TEMPLATE
 }
 
 enum class AdaptationOutcome {
@@ -48,13 +64,24 @@ enum class BadgeId(
     REPS_500("Iron Chest", "Log 500 lifetime push-ups", "500 reps"),
     REPS_1000("1K Forged", "Log 1,000 lifetime push-ups", "1,000 reps"),
     REPS_5000("5K Legend", "Log 5,000 lifetime push-ups", "5,000 reps"),
+    REPS_10000("10K Club", "Log 10,000 lifetime push-ups", "10,000 reps"),
+    REPS_25000("25K Vanguard", "Log 25,000 lifetime push-ups", "25,000 reps"),
+    REPS_100000("100K Immortal", "Log 100,000 lifetime push-ups", "100,000 reps"),
     STREAK_3("3-Day Spark", "Train 3 days in a row", "3-day streak"),
     STREAK_7("Week of Iron", "Reach a 7-day streak", "7-day streak"),
     STREAK_30("Unstoppable", "Reach a 30-day streak", "30-day streak"),
     CENTURY_SET("Century", "Hit 100 push-ups in one session", "100 in 1 session"),
     GHOST_HUNTER("Ghost Beater", "Beat your personal best in Ghost Mode", "Win Ghost Mode"),
     MAX_TEST_CHAMP("Max Tested", "Complete a biweekly max test", "1 max test"),
-    DAY_30_FINISHER("30-Day Done", "Finish the 30-day push-up challenge", "30/30 days")
+    DAY_30_FINISHER("30-Day Done", "Finish the 30-day push-up challenge", "30/30 days"),
+    WEEKEND_WARRIOR("Weekend Boss", "Conquer the Weekend Boss Gauntlet", "Sat–Sun boss"),
+    EMOM_FINISHER("Clockwork", "Complete an EMOM session", "1 EMOM workout"),
+    AMRAP_BEAST("Beat the Clock", "Complete an AMRAP countdown", "1 AMRAP run"),
+    DEATH_BY_5("Death Defier", "Survive Round 5+ in Death by Push-Ups", "Round 5+"),
+    DECK_CLEAR("Deck Cleared", "Finish a Deck of Cards workout", "1 deck"),
+    SALLY_SURVIVOR("Sally Survivor", "Finish Bring Sally Up tempo hold", "1 Sally run"),
+    PYRAMID_CLIMBER("Apex Climber", "Finish a Pyramid to Peak workout", "1 pyramid"),
+    REDEMPTION_HERO("Phoenix Streak", "Save your streak with a Redemption Set", "1 revival")
 }
 
 data class Exercise(
@@ -100,6 +127,9 @@ data class ActiveWorkoutPlan(
     val isMaxTest: Boolean = false,
     val ghostTargetReps: Int = 0,
     val ghostTargetSeconds: Int = 0,
+    val intervalSeconds: Int = 60,     // EMOM / Death By minute length
+    val countdownSeconds: Int = 0,     // AMRAP / Sally total duration
+    val deckCardCount: Int = 0,        // Deck of Cards mode
     val sets: List<PlannedSet>
 )
 
@@ -118,14 +148,19 @@ data class WorkoutSummary(
     val totalReps: Int,
     val durationSeconds: Int,
     val xpEarned: Int,
+    val xpBefore: Int = 0,
+    val xpAfter: Int = 0,
+    val oldLevel: Int = 1,
     val newLevel: Int,
     val leveledUp: Boolean,
     val newRecords: List<String>,
     val newlyUnlockedBadges: List<BadgeId>,
     val streakAfter: Int,
+    val isFirstSetToday: Boolean = false,
     val adaptationOutcome: AdaptationOutcome,
     val adaptationNote: String?,
-    val ghostWon: Boolean? = null
+    val ghostWon: Boolean? = null,
+    val streakRevived: Boolean = false
 )
 
 data class InProgressSession(
@@ -138,6 +173,9 @@ data class InProgressSession(
     val isMaxTest: Boolean = false,
     val ghostTargetReps: Int = 0,
     val ghostTargetSeconds: Int = 0,
+    val intervalSeconds: Int = 60,
+    val countdownSeconds: Int = 0,
+    val deckCardCount: Int = 0,
     val sets: List<PlannedSet> = emptyList(),
     val currentSetIndex: Int = 0,
     val currentSetCount: Int = 0,
@@ -172,6 +210,20 @@ data class JourneyMilestone(
     val requiredReps: Int
 )
 
+data class RecoveryReadiness(
+    val status: String,         // FRESH, MODERATE, RECOVERING
+    val score: Int,             // 0..100
+    val volumeLast48h: Int,
+    val message: String
+)
+
+data class StreakRevivalState(
+    val eligible: Boolean,
+    val targetReps: Int,
+    val previousStreak: Int,
+    val missedEpochDay: Long
+)
+
 data class DayHeatmapCell(
     val epochDay: Long,
     val totalVolume: Int,
@@ -200,6 +252,7 @@ data class ProgressSnapshot(
     val monthlyBars: List<ChartBarPoint> = emptyList(),
     val heatmap: List<DayHeatmapCell> = emptyList(),
     val pbTrend: List<TrendPoint> = emptyList(),
+    val amrapTrend: List<TrendPoint> = emptyList(),
     val insights: List<InsightCardData> = emptyList(),
     val totalReps: Int = 0,
     val totalWorkouts: Int = 0,
@@ -223,4 +276,9 @@ data class StreakResult(
     val freezeEarned: Boolean,
     val freezeUsedEpochDays: Set<Long> = emptySet(),
     val restProtectedEpochDays: Set<Long> = emptySet()
+)
+
+data class DeckCard(
+    val rankLabel: String,   // "2".."10","J","Q","K","A"
+    val reps: Int            // 2..14
 )

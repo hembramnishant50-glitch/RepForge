@@ -4,10 +4,13 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.repforge.app.RepForgeApp
+import com.repforge.app.data.local.CustomTemplateEntity
 import com.repforge.app.data.local.PersonalRecordEntity
 import com.repforge.app.data.local.WorkoutSessionEntity
 import com.repforge.app.data.local.WorkoutSetEntity
 import com.repforge.app.data.prefs.UserPrefsData
+import com.repforge.app.domain.engine.PlanProgressionEngine
+import com.repforge.app.domain.engine.RecoveryEngine
 import com.repforge.app.domain.engine.RoadPlanDay
 import com.repforge.app.domain.engine.XpEngine
 import com.repforge.app.domain.model.ActiveWorkoutPlan
@@ -20,12 +23,16 @@ import com.repforge.app.domain.model.InProgressSession
 import com.repforge.app.domain.model.OnboardingAssessment
 import com.repforge.app.domain.model.PlannedSet
 import com.repforge.app.domain.model.ProgressSnapshot
+import com.repforge.app.domain.model.RecoveryReadiness
 import com.repforge.app.domain.model.StreakResult
+import com.repforge.app.domain.model.StreakRevivalState
 import com.repforge.app.domain.model.WeeklyRouteSpec
 import com.repforge.app.domain.model.WorkoutMode
 import com.repforge.app.domain.model.WorkoutSummary
+import com.repforge.app.reminders.GreaseTheGrooveScheduler
 import com.repforge.app.reminders.NotificationHelper
 import com.repforge.app.reminders.ReminderScheduler
+import com.repforge.app.reminders.WeeklyReportScheduler
 import com.repforge.app.ui.components.formatTime12Hour
 import com.repforge.app.widget.RepForgeWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +61,10 @@ data class MainUiState(
     val currentPlanDay: RoadPlanDay? = null,
     val completed30DaySet: Set<Int> = emptySet(),
     val unlockedBadges: Set<BadgeId> = emptySet(),
+    val unlockedBadgeTimes: Map<BadgeId, Long> = emptyMap(),
+    val customTemplates: List<CustomTemplateEntity> = emptyList(),
+    val recovery: RecoveryReadiness = RecoveryReadiness("FRESH", 100, 0, "Ready to train."),
+    val streakRevival: StreakRevivalState? = null,
     val streak: StreakResult = StreakResult(0, 0, 1, 0, false),
     val progress: ProgressSnapshot = ProgressSnapshot(),
     val dailyChallenge: DailyChallengeSpec = ChallengeCatalog.dailyPushUpChallenge(LocalDate.now(), 10),
@@ -93,10 +104,22 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         combine(
             repository.planDaysFlow,
             repository.challengeProgressFlow,
-            repository.unlockedBadgesFlow
-        ) { plan, challenge, badges -> Triple(plan, challenge, badges) }
+            repository.unlockedBadgeEntitiesFlow,
+            repository.customTemplatesFlow
+        ) { plan, challenge, badges, templates -> listOf(plan, challenge, badges, templates) }
     ) { prefs, sessions, sets, records, extra ->
-        val (planDays, challengeRows, badges) = extra
+        @Suppress("UNCHECKED_CAST")
+        val planDays = extra[0] as List<RoadPlanDay>
+        @Suppress("UNCHECKED_CAST")
+        val challengeRows = extra[1] as List<com.repforge.app.data.local.ChallengeProgressEntity>
+        @Suppress("UNCHECKED_CAST")
+        val badgeEntities = extra[2] as List<com.repforge.app.data.local.UnlockedBadgeEntity>
+        @Suppress("UNCHECKED_CAST")
+        val templates = extra[3] as List<CustomTemplateEntity>
+        val badgeTimes = badgeEntities.mapNotNull { row ->
+            runCatching { BadgeId.valueOf(row.badgeId) to row.unlockedAtMillis }.getOrNull()
+        }.toMap()
+        val badges = badgeTimes.keys
         val today = LocalDate.now()
         val todayEpoch = today.toEpochDay()
         val level = XpEngine.levelFromXp(prefs.totalXp)
@@ -104,7 +127,7 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
             sessions = sessions,
             sets = sets,
             daysPerWeek = prefs.daysPerWeek,
-            freezeTokens = prefs.freezeTokens
+            freezeTokens = prefs.bonusFreezeTokens
         )
         val todayReps = sessions.filter { it.dateEpochDay == todayEpoch }.sumOf { it.totalReps }
         val currentDay = planDays.firstOrNull { it.dayNumber == prefs.currentPlanDayNumber }
@@ -122,6 +145,23 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
             prefs.lastBackupExportEpoch < 0L -> sessions.size >= 3
             else -> (todayEpoch - prefs.lastBackupExportEpoch) >= 14L
         }
+
+        val recovery = RecoveryEngine.computeReadiness(
+            sessions = sessions.map {
+                com.repforge.app.domain.engine.AnalyticsSessionRow(
+                    it.id, it.finishedAtMillis, it.dateEpochDay, it.totalReps, it.durationSeconds, it.mode
+                )
+            },
+            todayEpochDay = todayEpoch,
+            dailyGoal = prefs.dailyRepGoal
+        )
+        val streakRevival = RecoveryEngine.checkRedemptionEligibility(
+            workoutEpochDays = sessions.map { it.dateEpochDay }.toSet(),
+            todayEpochDay = todayEpoch,
+            trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(prefs.daysPerWeek),
+            dailyGoal = prefs.dailyRepGoal,
+            lastRevivalEpoch = prefs.lastStreakRevivalEpoch
+        )
 
         MainUiState(
             isLoaded = true,
@@ -141,6 +181,10 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
             currentPlanDay = currentDay,
             completed30DaySet = completed30,
             unlockedBadges = badges,
+            unlockedBadgeTimes = badgeTimes,
+            customTemplates = templates,
+            recovery = recovery,
+            streakRevival = streakRevival,
             streak = streak,
             progress = progress,
             dailyChallenge = ChallengeCatalog.dailyPushUpChallenge(today, prefs.maxPushUps),
@@ -246,14 +290,16 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    fun startGhostMode() {
+    fun startGhostMode(customReps: Int = 0, customSeconds: Int = 0, label: String = "GHOST MODE") {
         val rec = uiState.value.records[ExerciseCatalog.STANDARD_ID]
-        val ghostTarget = rec?.bestSingleSet?.takeIf { it > 0 } ?: uiState.value.prefs.maxPushUps.coerceAtLeast(10)
-        val ghostSeconds = rec?.bestDurationForMaxSetSeconds?.takeIf { it > 5 } ?: 45
+        val ghostTarget = if (customReps > 0) customReps
+        else rec?.bestSingleSet?.takeIf { it > 0 } ?: uiState.value.prefs.maxPushUps.coerceAtLeast(10)
+        val ghostSeconds = if (customSeconds > 0) customSeconds
+        else rec?.bestDurationForMaxSetSeconds?.takeIf { it > 5 } ?: 45
         _restoreToResume.value = null
         _lastSummary.value = null
         _activeWorkout.value = ActiveWorkoutPlan(
-            title = "GHOST MODE",
+            title = label,
             subtitle = "Beat $ghostTarget reps in ${ghostSeconds}s",
             mode = WorkoutMode.GHOST_MODE,
             ghostTargetReps = ghostTarget,
@@ -275,6 +321,193 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun startEmom(repsPerRound: Int, rounds: Int) {
+        val r = repsPerRound.coerceIn(2, 50)
+        val n = rounds.coerceIn(2, 30)
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "EMOM • ${r}×${n}",
+            subtitle = "$r push-ups every minute on the minute",
+            mode = WorkoutMode.EMOM,
+            intervalSeconds = 60,
+            sets = List(n) { PlannedSet(ExerciseCatalog.STANDARD_ID, r, 60) }
+        )
+    }
+
+    fun startAmrap(durationSeconds: Int) {
+        val dur = durationSeconds.coerceIn(60, 180)
+        val mins = dur / 60
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "AMRAP • $mins MIN",
+            subtitle = "Maximum clean push-ups before 0:00",
+            mode = WorkoutMode.AMRAP,
+            countdownSeconds = dur,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, uiState.value.bestSingleSet.coerceAtLeast(15), 0))
+        )
+    }
+
+    fun startDeathByPushUps() {
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "DEATH BY PUSH-UPS",
+            subtitle = "Min 1 = 1 rep, Min 2 = 2… survive!",
+            mode = WorkoutMode.DEATH_BY_PUSHUPS,
+            intervalSeconds = 60,
+            sets = (1..25).map { PlannedSet(ExerciseCatalog.STANDARD_ID, it, 60) }
+        )
+    }
+
+    fun startBringSallyUp() {
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "BRING SALLY UP",
+            subtitle = "3-min tempo hold • obey DOWN & UP",
+            mode = WorkoutMode.BRING_SALLY_UP,
+            countdownSeconds = 180,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, 18, 0))
+        )
+    }
+
+    fun startDeckOfCards(cardCount: Int) {
+        val count = cardCount.coerceIn(5, 52)
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "DECK OF CARDS ($count)",
+            subtitle = "Clear every card as fast as possible",
+            mode = WorkoutMode.DECK_OF_CARDS,
+            deckCardCount = count,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, count * 8, 0))
+        )
+    }
+
+    fun startPyramid(peak: Int) {
+        val sets = ChallengeCatalog.buildPyramidSets(peak)
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "PYRAMID TO $peak",
+            subtitle = "1 → $peak → 1 • auto-scaling rest",
+            mode = WorkoutMode.PYRAMID,
+            sets = sets
+        )
+    }
+
+    fun startWeekendBoss() {
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ChallengeCatalog.buildWeekendBossPlan(uiState.value.prefs.maxPushUps)
+    }
+
+    fun startStreakRevival() {
+        val revival = uiState.value.streakRevival ?: return
+        val half = (revival.targetReps / 2).coerceAtLeast(10)
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "STREAK REVIVAL",
+            subtitle = "Complete ${revival.targetReps} reps to save your ${revival.previousStreak}d streak",
+            mode = WorkoutMode.STREAK_REVIVAL,
+            sets = listOf(
+                PlannedSet(ExerciseCatalog.STANDARD_ID, half, 60),
+                PlannedSet(ExerciseCatalog.STANDARD_ID, revival.targetReps - half, 60)
+            )
+        )
+    }
+
+    fun startCustomTemplate(template: CustomTemplateEntity) {
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = template.name.uppercase(),
+            subtitle = "${template.setsList.sum()} target reps • ${template.restSeconds}s rest",
+            mode = WorkoutMode.CUSTOM_TEMPLATE,
+            sets = template.setsList.map { PlannedSet(ExerciseCatalog.STANDARD_ID, it, template.restSeconds) }
+        )
+    }
+
+    fun saveCustomTemplate(name: String, sets: List<Int>, restSeconds: Int) {
+        viewModelScope.launch {
+            repository.saveCustomTemplate(name, sets, restSeconds)
+            _statusMessage.value = "Saved template \"$name\"."
+        }
+    }
+
+    fun deleteCustomTemplate(id: Long) {
+        viewModelScope.launch { repository.deleteCustomTemplate(id) }
+    }
+
+    fun setSessionQualityTag(sessionId: Long, tag: String?) {
+        viewModelScope.launch { repository.setSessionQualityTag(sessionId, tag) }
+    }
+
+    fun setGreaseTheGroove(
+        enabled: Boolean,
+        intervalHours: Int,
+        startHour: Int,
+        endHour: Int,
+        repsPerSet: Int
+    ) {
+        viewModelScope.launch {
+            repository.setGreaseTheGroove(enabled, intervalHours, startHour, endHour, repsPerSet)
+            GreaseTheGrooveScheduler.scheduleNext(app, enabled, intervalHours, startHour, endHour)
+            _statusMessage.value = if (enabled) {
+                "Grease the Groove ON: $repsPerSet reps every ${intervalHours}h."
+            } else "Grease the Groove turned off."
+        }
+    }
+
+    fun sendTestGtgNotification() {
+        GreaseTheGrooveScheduler.showGtgNotification(app, uiState.value.prefs.gtgRepsPerSet)
+        _statusMessage.value = "Grease the Groove notification sent."
+    }
+
+    fun setSplit100Target(target: Int) {
+        viewModelScope.launch { repository.setSplit100Target(target) }
+    }
+
+    fun setMetronome(enabled: Boolean, bpm: Int) {
+        viewModelScope.launch { repository.setMetronome(enabled, bpm) }
+    }
+
+    fun setLeftHandedMode(enabled: Boolean) {
+        viewModelScope.launch { repository.setLeftHandedMode(enabled) }
+    }
+
+    fun setHoldToFinish(enabled: Boolean) {
+        viewModelScope.launch { repository.setHoldToFinish(enabled) }
+    }
+
+    fun setWarmUpEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.setWarmUpEnabled(enabled) }
+    }
+
+    fun setWeeklyReportEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setWeeklyReportEnabled(enabled)
+            WeeklyReportScheduler.scheduleNextSunday(app, enabled)
+            _statusMessage.value = if (enabled) "Weekly Sunday report ON." else "Weekly report turned off."
+        }
+    }
+
+    fun sendTestWeeklyReport() {
+        viewModelScope.launch {
+            WeeklyReportScheduler.showWeeklyReport(app)
+            _statusMessage.value = "Weekly report notification sent."
+        }
+    }
+
+    fun buyFreezeWithXp() {
+        viewModelScope.launch {
+            _statusMessage.value = repository.buyFreezeWithXp()
+        }
+    }
+
     fun resumeRestoredSession() {
         val restored = uiState.value.restoredSession ?: return
         _restoreToResume.value = restored
@@ -289,6 +522,9 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
             isMaxTest = restored.isMaxTest,
             ghostTargetReps = restored.ghostTargetReps,
             ghostTargetSeconds = restored.ghostTargetSeconds,
+            intervalSeconds = restored.intervalSeconds,
+            countdownSeconds = restored.countdownSeconds,
+            deckCardCount = restored.deckCardCount,
             sets = restored.sets
         )
     }
@@ -326,7 +562,9 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
                 challengeId = plan.challengeId,
                 challengeDayNumber = plan.challengeDayNumber,
                 isMaxTest = plan.isMaxTest,
-                ghostTargetReps = plan.ghostTargetReps
+                ghostTargetReps = plan.ghostTargetReps,
+                countdownSeconds = plan.countdownSeconds,
+                deckCardCount = plan.deckCardCount
             )
             _lastSummary.value = summary
             val p = uiState.value.prefs
@@ -452,6 +690,7 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repository.resetAllData()
             ReminderScheduler.scheduleDaily(app, false, 19, 0)
+            GreaseTheGrooveScheduler.scheduleNext(app, false, 2, 9, 19)
         }
     }
 

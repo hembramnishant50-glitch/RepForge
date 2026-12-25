@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.repforge.app.BuildConfig
 import com.repforge.app.domain.model.BadgeId
+import com.repforge.app.ui.components.FlipBadgeMedalCard
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.MonoTopBar
 import com.repforge.app.ui.components.SharpCard
@@ -99,9 +100,18 @@ fun ProfileScreen(
     onSoundChange: (Boolean) -> Unit,
     onVoiceCoachChange: (Boolean) -> Unit,
     onTempoPacerChange: (Boolean) -> Unit,
+    onMetronomeChange: (Boolean, Int) -> Unit,
+    onLeftHandedChange: (Boolean) -> Unit,
+    onHoldToFinishChange: (Boolean) -> Unit,
+    onWarmUpChange: (Boolean) -> Unit,
+    onWeeklyReportChange: (Boolean) -> Unit,
+    onSendTestWeeklyReport: () -> Unit,
+    onBuyFreeze: () -> Unit,
     onProximityChange: (Boolean) -> Unit,
     onProximityCalibrate: (cooldownMs: Int, dwellMs: Int) -> Unit,
     onReminderChange: (Boolean, Int, Int) -> Unit,
+    onGreaseTheGrooveChange: (Boolean, Int, Int, Int, Int) -> Unit,
+    onSendTestGtg: () -> Unit,
     onDailyGoalChange: (Int) -> Unit,
     onSendTestNotification: () -> Unit,
     onExportJson: suspend () -> String,
@@ -119,6 +129,7 @@ fun ProfileScreen(
     var showSafetyDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showGtgDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
     var pendingImportPreview by remember { mutableStateOf<String?>(null) }
@@ -354,7 +365,7 @@ fun ProfileScreen(
                     SettingsRow(
                         icon = Icons.Rounded.Widgets,
                         label = "Home screen widgets",
-                        value = "6 styles",
+                        value = "7 styles",
                         onClick = onOpenWidgets
                     )
                     MonoDivider()
@@ -365,6 +376,13 @@ fun ProfileScreen(
                         onClick = { showReminderDialog = true }
                     )
                     MonoDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Speed,
+                        label = "Grease the Groove",
+                        value = if (state.prefs.gtgEnabled) "${state.prefs.gtgRepsPerSet} / ${state.prefs.gtgIntervalHours}h" else "Off",
+                        onClick = { showGtgDialog = true }
+                    )
+                    MonoDivider()
                     SettingsToggleRow(Icons.Rounded.Vibration, "Haptics", state.prefs.hapticsEnabled, onHapticsChange)
                     MonoDivider()
                     SettingsToggleRow(Icons.AutoMirrored.Rounded.VolumeUp, "Sound effects", state.prefs.soundEnabled, onSoundChange)
@@ -372,6 +390,51 @@ fun ProfileScreen(
                     SettingsToggleRow(Icons.Rounded.RecordVoiceOver, "Voice coach (TTS)", state.prefs.voiceCoachEnabled, onVoiceCoachChange)
                     MonoDivider()
                     SettingsToggleRow(Icons.Rounded.Speed, "Tempo pacer (2s / 1s)", state.prefs.tempoPacerEnabled, onTempoPacerChange)
+                    MonoDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Metronome (${state.prefs.metronomeBpm} BPM)", style = MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                                SharpOutlinedButton("-10", { onMetronomeChange(state.prefs.metronomeEnabled, (state.prefs.metronomeBpm - 10).coerceAtLeast(40)) }, height = 32.dp)
+                                SharpOutlinedButton("+10", { onMetronomeChange(state.prefs.metronomeEnabled, (state.prefs.metronomeBpm + 10).coerceAtMost(100)) }, height = 32.dp)
+                            }
+                        }
+                        SharpToggle(state.prefs.metronomeEnabled, { onMetronomeChange(it, state.prefs.metronomeBpm) }, label = "Metronome")
+                    }
+                    MonoDivider()
+                    SettingsToggleRow(Icons.Rounded.HealthAndSafety, "60s warm-up (Max/Boss)", state.prefs.warmUpEnabled, onWarmUpChange)
+                    MonoDivider()
+                    SettingsToggleRow(Icons.Rounded.Tune, "Left-handed layout", state.prefs.leftHandedMode, onLeftHandedChange)
+                    MonoDivider()
+                    SettingsToggleRow(Icons.Rounded.Shield, "Hold-to-finish guard", state.prefs.holdToFinishEnabled, onHoldToFinishChange)
+                    MonoDivider()
+                    SettingsToggleRow(Icons.Rounded.Notifications, "Weekly Sunday report", state.prefs.weeklyReportEnabled, onWeeklyReportChange)
+                    MonoDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Notifications,
+                        label = "Test weekly report",
+                        value = "Send",
+                        onClick = onSendTestWeeklyReport
+                    )
+                    MonoDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Streak Freeze Shop", style = MaterialTheme.typography.titleMedium)
+                            Text("Held: ${state.streak.freezeTokensRemaining}/3 • 500 XP each", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                        }
+                        SharpOutlinedButton(
+                            "BUY (500)",
+                            onBuyFreeze,
+                            height = 38.dp
+                        )
+                    }
                     MonoDivider()
                     SettingsToggleRow(Icons.Rounded.Sensors, "Proximity default", state.prefs.proximityDefaultEnabled, onProximityChange)
                     MonoDivider()
@@ -540,33 +603,11 @@ fun ProfileScreen(
                 ) {
                     BadgeId.entries.forEach { badge ->
                         val unlocked = state.unlockedBadges.contains(badge)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (unlocked) PureBlack else SoftGrayBg)
-                                .border(1.dp, if (unlocked) PureBlack else HairlineGray)
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    badge.title.uppercase(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (unlocked) PureWhite else PureBlack
-                                )
-                                Text(
-                                    badge.description,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (unlocked) PureWhite.copy(alpha = 0.78f) else TextGray
-                                )
-                            }
-                            Text(
-                                if (unlocked) "UNLOCKED" else badge.requirementLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (unlocked) PureWhite else TextGray
-                            )
-                        }
+                        FlipBadgeMedalCard(
+                            badge = badge,
+                            unlocked = unlocked,
+                            unlockedAtMillis = state.unlockedBadgeTimes[badge]
+                        )
                     }
                 }
             },
@@ -592,6 +633,54 @@ fun ProfileScreen(
                 )
             },
             confirmButton = { TextButton(onClick = { showSafetyDialog = false }) { Text("OK", color = PureBlack, fontWeight = FontWeight.Black) } }
+        )
+    }
+
+    if (showGtgDialog) {
+        var enabled by remember { mutableStateOf(state.prefs.gtgEnabled) }
+        var interval by remember { mutableIntStateOf(state.prefs.gtgIntervalHours) }
+        var startH by remember { mutableIntStateOf(state.prefs.gtgStartHour) }
+        var endH by remember { mutableIntStateOf(state.prefs.gtgEndHour) }
+        var reps by remember { mutableIntStateOf(state.prefs.gtgRepsPerSet) }
+        AlertDialog(
+            onDismissRequest = { showGtgDialog = false },
+            containerColor = PureWhite,
+            title = { Text("GREASE THE GROOVE", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Hourly micro-sets", style = MaterialTheme.typography.titleMedium)
+                        SharpToggle(enabled, { enabled = it }, label = "Grease the Groove")
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Every ${interval}h", style = MaterialTheme.typography.bodyLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SharpOutlinedButton("-", { interval = (interval - 1).coerceAtLeast(1) }, height = 34.dp)
+                            SharpOutlinedButton("+", { interval = (interval + 1).coerceAtMost(6) }, height = 34.dp)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Reps / ping: $reps", style = MaterialTheme.typography.bodyLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SharpOutlinedButton("-", { reps = (reps - 1).coerceAtLeast(3) }, height = 34.dp)
+                            SharpOutlinedButton("+", { reps = (reps + 1).coerceAtMost(30) }, height = 34.dp)
+                        }
+                    }
+                    Text(
+                        "Window: ${formatTime12Hour(startH, 0)} – ${formatTime12Hour(endH, 0)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextGray
+                    )
+                    SharpOutlinedButton("SEND TEST (1-TAP LOG)", onSendTestGtg, Modifier.fillMaxWidth(), height = 40.dp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onGreaseTheGrooveChange(enabled, interval, startH, endH, reps)
+                    showGtgDialog = false
+                }) { Text("SAVE", color = PureBlack, fontWeight = FontWeight.Black) }
+            },
+            dismissButton = { TextButton(onClick = { showGtgDialog = false }) { Text("CANCEL", color = TextGray) } }
         )
     }
 

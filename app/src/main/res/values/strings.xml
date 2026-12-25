@@ -7,11 +7,13 @@
     <string name="widget_dark_name">RepForge Minimal Dark</string>
     <string name="widget_weekly_name">RepForge Weekly Pulse</string>
     <string name="widget_plan_name">RepForge Today\'s Plan</string>
+    <string name="widget_ql_name">RepForge Quick Log (+5/+10)</string>
     <string name="widget_description">Track your daily push-up streak, goal progress, and jump straight into a set.</string>
     <string name="widget_ring_desc">Minimal circular progress ring for your daily push-up goal.</string>
     <string name="widget_dark_desc">High-contrast black streak widget with 7-day circle dots.</string>
     <string name="widget_weekly_desc">Clean 7-day push-up pulse chart with streak and best set stats.</string>
     <string name="widget_plan_desc">Compact bar showing your next Road to 100 workout with one-tap start.</string>
+    <string name="widget_ql_desc">Log +5 or +10 push-ups directly from your home screen without opening the app.</string>
     <string name="reminder_channel_name">Workout Reminders</string>
     <string name="reminder_channel_description">Daily local offline notifications reminding you to do your push-ups.</string>
     <string name="shortcut_quick_short">Quick Push-Ups</string>

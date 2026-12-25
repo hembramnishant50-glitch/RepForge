@@ -50,6 +50,7 @@ import com.repforge.app.ui.theme.PureWhite
 import com.repforge.app.ui.theme.TextGray
 import com.repforge.app.widget.RepForgeCompactWidgetProvider
 import com.repforge.app.widget.RepForgeDarkStreakWidgetProvider
+import com.repforge.app.widget.RepForgeQuickLogWidgetProvider
 import com.repforge.app.widget.RepForgeRingWidgetProvider
 import com.repforge.app.widget.RepForgeTodayPlanWidgetProvider
 import com.repforge.app.widget.RepForgeWeeklyWidgetProvider
@@ -143,7 +144,7 @@ fun WidgetsScreen(
             Text("WIDGETS", style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                "6 STYLES",
+                "7 STYLES",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextGray,
                 modifier = Modifier.padding(end = 12.dp)
@@ -556,6 +557,38 @@ fun WidgetsScreen(
                             Text("STREAK • $todayReps/$goal", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SoftLabel)
                         }
                         CircleActionDot(dark = true, size = 36.dp, iconSize = 16.dp)
+                    }
+                }
+            }
+
+            // 6. 1-Tap Quick-Log Widget (3x1: +5 / +10)
+            item {
+                WidgetShowcaseColumn(
+                    title = "QUICK LOG (+5 / +10)",
+                    sizeLabel = "3×1 • BACKGROUND LOG",
+                    onAdd = { pinWidget(RepForgeQuickLogWidgetProvider::class.java, "Quick Log") }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth(0.84f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(PureWhite)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("$todayReps", fontSize = 22.sp, fontWeight = FontWeight.Black, color = PureBlack)
+                            Text("TODAY", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SoftLabel, letterSpacing = 1.sp)
+                        }
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(PureBlack),
+                            contentAlignment = Alignment.Center
+                        ) { Text("+5", fontSize = 11.sp, fontWeight = FontWeight.Black, color = PureWhite) }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(CircleShape).background(PureBlack),
+                            contentAlignment = Alignment.Center
+                        ) { Text("+10", fontSize = 11.sp, fontWeight = FontWeight.Black, color = PureWhite) }
                     }
                 }
             }

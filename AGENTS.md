@@ -4,9 +4,9 @@
 
 ## Essential Commands
 ```bash
-./gradlew testDebugUnitTest   # Run all 22 unit tests
+./gradlew testDebugUnitTest   # Run all 30 unit tests
 ./gradlew assembleDebug       # Build debug APK (~20 MB)
-./gradlew assembleRelease     # Build R8-minified release APK (~1.7 MB)
+./gradlew assembleRelease     # Build R8-minified release APK (~1.8 MB)
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
@@ -25,6 +25,6 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 - Theme/Design: `ui/theme/{Color,Type,Theme}.kt`, `ui/components/{CommonComponents,Charts,ExerciseGraphics}.kt`
 - Engines: `domain/engine/{RepCounter,PlanProgressionEngine,StreakEngine,XpEngine,AnalyticsEngine}.kt`
 - Sensors/Audio: `sensor/{ProximityRepSensor,OfflineVoiceCoach,FeedbackHelper}.kt`
-- Widgets: `widget/{RepForgeWidgetProvider,WidgetGraphicRenderer}.kt` + `res/layout/widget_repforge*.xml` (6 providers: Goal Ring, Minimal Dark, Weekly Pulse, Today's Plan, Streak Hero, Compact Streak)
+- Widgets: `widget/{RepForgeWidgetProvider,WidgetGraphicRenderer}.kt` + `res/layout/widget_repforge*.xml` (7 providers including 1-tap background `+5/+10` Quick Log)
 - Backup/CI: `data/backup/BackupManager.kt` (JSON + CSV), `.github/workflows/android.yml`
 - More docs: [`docs/PLANNING.md`](docs/PLANNING.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/MINDMAPS.md`](docs/MINDMAPS.md)

@@ -14,7 +14,8 @@ data class AnalyticsSessionRow(
     val finishedAtMillis: Long,
     val dateEpochDay: Long,
     val totalReps: Int,
-    val durationSeconds: Int
+    val durationSeconds: Int,
+    val mode: String = ""
 )
 
 data class AnalyticsSetRow(
@@ -86,6 +87,14 @@ object AnalyticsEngine {
                 TrendPoint(epoch, "${d.monthValue}/${d.dayOfMonth}", daySets.maxOf { it.completed })
             }.takeLast(12)
 
+        val amrapTrend = sessions.filter { it.mode == "AMRAP" && it.totalReps > 0 }
+            .groupBy { it.dateEpochDay }
+            .toSortedMap()
+            .map { (epoch, daySessions) ->
+                val d = LocalDate.ofEpochDay(epoch)
+                TrendPoint(epoch, "${d.monthValue}/${d.dayOfMonth}", daySessions.maxOf { it.totalReps })
+            }.takeLast(12)
+
         val thisWeekReps = ((todayEpoch - 6L)..todayEpoch).sumOf { repsByDay[it] ?: 0 }
         val lastWeekReps = ((todayEpoch - 13L)..(todayEpoch - 7L)).sumOf { repsByDay[it] ?: 0 }
         val thisMonthReps = sessions.filter {
@@ -139,6 +148,7 @@ object AnalyticsEngine {
             monthlyBars = monthlyBars,
             heatmap = heatmap,
             pbTrend = pbTrend,
+            amrapTrend = amrapTrend,
             insights = insights,
             totalReps = totalReps,
             totalWorkouts = sessions.size,

@@ -6,11 +6,11 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/RELEASE-v1.0.3_(1.7_MB)-000000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hembramnishant50-glitch/RepForge/releases/latest)
+[![Release](https://img.shields.io/badge/RELEASE-v1.1.0_(1.8_MB)-000000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hembramnishant50-glitch/RepForge/releases/latest)
 [![Offline](https://img.shields.io/badge/OFFLINE-100%25_PRIVATE-000000?style=for-the-badge&logo=shieldsdotio&logoColor=white)](#privacy--offline-guarantee)
 [![Kotlin](https://img.shields.io/badge/KOTLIN-2.1.21-000000?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack)
 [![Jetpack Compose](https://img.shields.io/badge/COMPOSE-MATERIAL_3-000000?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#tech-stack)
-[![Tests](https://img.shields.io/badge/TESTS-22%2F22_PASSING-000000?style=for-the-badge&logo=junit5&logoColor=white)](#testing)
+[![Tests](https://img.shields.io/badge/TESTS-30%2F30_PASSING-000000?style=for-the-badge&logo=junit5&logoColor=white)](#testing)
 
 <br />
 
@@ -61,7 +61,7 @@
 
 ## Widgets
 
-RepForge ships with **6 borderless home-screen widgets** built around circular progress rings, circle day dots, rounded capsule bars, and clean typography — with **zero squares inside any widget** — plus a live in-app **Widgets** gallery (`Profile → Home screen widgets`) with one-tap **ADD** (`requestPinAppWidget`).
+RepForge ships with **7 borderless home-screen widgets** built around circular progress rings, circle day dots, rounded capsule bars, and clean typography — with **zero squares inside any widget** — plus a live in-app **Widgets** gallery (`Profile → Home screen widgets`) with one-tap **ADD** (`requestPinAppWidget`).
 
 | Widgets Gallery (Top) | Widgets Gallery (Bottom) | Live on Home Screen |
 | :---: | :---: | :---: |
@@ -76,6 +76,7 @@ RepForge ships with **6 borderless home-screen widgets** built around circular p
 | **Today's Plan** | `4×1` | Light | Circular `D1` progress ring + current sets + capsule `▶ START` |
 | **Streak Hero** | `3×2` | Light | Clean typography streak + circular `+` + rounded capsule goal bar |
 | **Compact Streak** | `2×1` | Light | Slim streak bar (`today/goal`) + circular `+` quick-start button |
+| **Quick Log (+5/+10)** | `3×1` | Light | Logs `+5` or `+10` push-ups directly in the background without opening the app |
 
 ---
 

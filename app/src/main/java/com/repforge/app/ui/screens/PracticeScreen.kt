@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import com.repforge.app.domain.model.ChallengeCatalog
 import com.repforge.app.ui.components.CollapsibleSectionHeader
 import com.repforge.app.ui.components.MonoBarChart
+import com.repforge.app.share.MonthlyPosterGenerator
+import com.repforge.app.ui.components.PulsingMilestoneStamp
 import com.repforge.app.ui.components.MonoCalendarHeatmap
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.MonoEmptyBox
@@ -61,6 +64,7 @@ import com.repforge.app.ui.components.MonoTopBar
 import com.repforge.app.ui.components.MonoTrendLine
 import com.repforge.app.ui.components.PushUpIconBox
 import com.repforge.app.ui.components.SharpCard
+import com.repforge.app.ui.components.SharpPrimaryButton
 import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpTag
 import com.repforge.app.ui.components.formatDuration
@@ -81,6 +85,7 @@ fun PracticeScreen(
     onDeleteSession: (Long) -> Unit = {},
     onOpenProfile: () -> Unit
 ) {
+    val context = LocalContext.current
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var rangeTab by remember { mutableIntStateOf(0) } // 0=Day, 1=Week, 2=Month, 3=Year
     var selectedHeatmapDay by remember { mutableStateOf<Long?>(null) }
@@ -501,7 +506,57 @@ fun PracticeScreen(
                 }
             }
 
-            // Estimated Calories card
+            // Estimated Calories + AMRAP PR Curve
+            if (state.progress.amrapTrend.isNotEmpty()) {
+                item {
+                    SharpCard(backgroundColor = PureWhite) {
+                        Text("AMRAP PR CURVE", style = MaterialTheme.typography.labelLarge)
+                        Text("Best countdown push-ups over time", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        com.repforge.app.ui.components.MonoTrendLine(
+                            points = state.progress.amrapTrend,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // Estimated Calories + Shareable Monthly Boss Summary PNG
+            item {
+                val monthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+                SharpCard(backgroundColor = PureWhite) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("MONTHLY BOSS POSTER", style = MaterialTheme.typography.titleMedium)
+                            Text("Share a pure B&W summary PNG (100% offline).", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        SharpPrimaryButton(
+                            text = "SHARE",
+                            onClick = {
+                                MonthlyPosterGenerator.generateAndShare(
+                                    context = context,
+                                    monthLabel = monthLabel,
+                                    displayName = state.prefs.displayName,
+                                    totalReps = state.progress.thisMonthReps,
+                                    workouts = state.progress.totalWorkouts,
+                                    longestStreak = state.streak.longestStreak,
+                                    bestSet = state.bestSingleSet,
+                                    rankTitle = state.rankTitle,
+                                    level = state.userLevel
+                                )
+                            },
+                            modifier = Modifier.width(96.dp),
+                            height = 42.dp
+                        )
+                    }
+                }
+            }
+
             item {
                 SharpCard(backgroundColor = SoftGrayBg, borderColor = HairlineGray) {
                     Text("ESTIMATED CALORIES", style = MaterialTheme.typography.labelSmall, color = TextGray)
@@ -545,7 +600,25 @@ fun PracticeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(s.title, style = MaterialTheme.typography.titleMedium)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(s.title, style = MaterialTheme.typography.titleMedium)
+                                    if (s.totalReps >= state.bestSingleSet && s.totalReps > 0 && s.isMaxTest) {
+                                        PulsingMilestoneStamp("PR")
+                                    } else if (s.mode == "WEEKEND_BOSS") {
+                                        PulsingMilestoneStamp("BOSS")
+                                    } else if (s.ghostWon == true) {
+                                        PulsingMilestoneStamp("WIN")
+                                    }
+                                    if (!s.qualityTag.isNullOrBlank()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .border(1.dp, PureBlack)
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        ) {
+                                            Text(s.qualityTag, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
                                 Text(
                                     "$d • ${formatDuration(s.durationSeconds)}",
                                     style = MaterialTheme.typography.bodyMedium,

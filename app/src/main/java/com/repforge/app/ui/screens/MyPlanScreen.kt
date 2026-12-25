@@ -1,6 +1,11 @@
 package com.repforge.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,9 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -76,6 +84,7 @@ fun MyPlanScreen(
     state: MainUiState,
     statusMessage: String?,
     onStartDay: (RoadPlanDay) -> Unit,
+    onStartStreakRevival: () -> Unit,
     onResumeRestored: () -> Unit,
     onDiscardRestored: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -126,6 +135,56 @@ fun MyPlanScreen(
                     ) {
                         Text(statusMessage, style = MaterialTheme.typography.bodyMedium)
                     }
+                }
+            }
+
+            if (state.streakRevival != null) {
+                val rev = state.streakRevival
+                item {
+                    SharpCard(padding = 14.dp, backgroundColor = PureBlack, contentColor = PureWhite) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("STREAK REVIVAL ELIGIBLE", style = MaterialTheme.typography.labelLarge, color = PureWhite)
+                                Text(
+                                    "Complete ${rev.targetReps} push-ups today to rescue your ${rev.previousStreak}d streak.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PureWhite.copy(alpha = 0.8f)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(PureWhite)
+                                    .clickable { onStartStreakRevival() }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text("REVIVE", style = MaterialTheme.typography.labelLarge, color = PureBlack)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Local 48h Fatigue / Recovery Readiness Bar
+            item {
+                val r = state.recovery
+                SharpCard(padding = 12.dp, backgroundColor = SoftGrayBg, borderColor = HairlineGray) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("RECOVERY READINESS", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                        SharpTag("${r.status} • ${r.score}%", inverted = r.status == "FRESH")
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SharpProgressBar(progress = r.score / 100f, height = 5.dp)
+                    Spacer(modifier = Modifier.height(5.dp))
+                    Text(r.message, style = MaterialTheme.typography.bodyMedium, color = TextGray)
                 }
             }
 
@@ -528,6 +587,13 @@ private fun PathZigZagView(
     days: List<RoadPlanDay>,
     onStartDay: (RoadPlanDay) -> Unit
 ) {
+    // Live PathMeasure dashed-line draw & node unlock pop sequence
+    val pathDraw = remember(days.firstOrNull()?.dayNumber) { Animatable(0f) }
+    LaunchedEffect(days.firstOrNull()?.dayNumber) {
+        pathDraw.snapTo(0f)
+        pathDraw.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
+    }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         days.forEachIndexed { idx, day ->
             val isActive = idx == 0
@@ -552,7 +618,6 @@ private fun PathZigZagView(
             }
 
             if (idx < days.lastIndex) {
-                // Dashed curved connector matching reference
                 Canvas(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -560,12 +625,17 @@ private fun PathZigZagView(
                 ) {
                     val startX = if (nodeLeft) size.width * 0.14f else size.width * 0.86f
                     val endX = if (nodeLeft) size.width * 0.86f else size.width * 0.14f
-                    val path = Path().apply {
+                    val fullPath = Path().apply {
                         moveTo(startX, 0f)
                         cubicTo(startX, size.height * 0.6f, endX, size.height * 0.4f, endX, size.height)
                     }
+                    val pm = PathMeasure()
+                    pm.setPath(fullPath, false)
+                    val seg = Path()
+                    val frac = if (isActive) pathDraw.value else 1f
+                    pm.getSegment(0f, pm.length * frac, seg, true)
                     drawPath(
-                        path = path,
+                        path = seg,
                         color = if (isActive) PureBlack else HairlineGray,
                         style = Stroke(
                             width = 4f,
@@ -580,10 +650,18 @@ private fun PathZigZagView(
 
 @Composable
 private fun PathNodeCircle(isActive: Boolean, exerciseId: String) {
+    val popScale = remember(isActive) { Animatable(if (isActive) 0.72f else 1f) }
+    LaunchedEffect(isActive) {
+        if (isActive) {
+            popScale.snapTo(0.72f)
+            popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        }
+    }
     if (isActive) {
         Box(
             modifier = Modifier
                 .size(66.dp)
+                .scale(popScale.value)
                 .clip(CircleShape)
                 .border(2.dp, PureBlack, CircleShape)
                 .padding(5.dp)

@@ -3,6 +3,7 @@ package com.repforge.app.data.backup
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.repforge.app.data.local.ChallengeProgressEntity
+import com.repforge.app.data.local.CustomTemplateEntity
 import com.repforge.app.data.local.PersonalRecordEntity
 import com.repforge.app.data.local.RoadPlanDayEntity
 import com.repforge.app.data.local.UnlockedBadgeEntity
@@ -22,10 +23,11 @@ data class RepForgeBackup(
     val personalRecords: List<PersonalRecordEntity>,
     val roadPlanDays: List<RoadPlanDayEntity>,
     val challengeProgress: List<ChallengeProgressEntity>,
-    val unlockedBadges: List<UnlockedBadgeEntity>
+    val unlockedBadges: List<UnlockedBadgeEntity>,
+    val customTemplates: List<CustomTemplateEntity>? = null
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }
 
@@ -77,7 +79,7 @@ object BackupSerializer {
     ): String {
         val setsBySession = sets.groupBy { it.sessionId }
         val sb = StringBuilder()
-        sb.appendLine("date,title,mode,total_reps,duration_seconds,xp_earned,set_splits")
+        sb.appendLine("date,title,mode,total_reps,duration_seconds,xp_earned,quality,set_splits")
         sessions.sortedByDescending { it.finishedAtMillis }.forEach { s ->
             val date = LocalDate.ofEpochDay(s.dateEpochDay).toString()
             val safeTitle = "\"" + s.title.replace("\"", "\"\"") + "\""
@@ -85,7 +87,8 @@ object BackupSerializer {
                 ?.sortedBy { it.setIndex }
                 ?.joinToString(" / ") { "${it.completed}/${it.target}" }
                 ?: ""
-            sb.appendLine("$date,$safeTitle,${s.mode},${s.totalReps},${s.durationSeconds},${s.xpEarned},\"$splits\"")
+            val q = s.qualityTag ?: ""
+            sb.appendLine("$date,$safeTitle,${s.mode},${s.totalReps},${s.durationSeconds},${s.xpEarned},$q,\"$splits\"")
         }
         return sb.toString()
     }

@@ -1,5 +1,8 @@
 package com.repforge.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,8 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -66,6 +72,12 @@ fun MonoCalendarHeatmap(
     val trailingBlanks = (7 - (padded.size % 7)) % 7
     val fullPadded = padded + List(trailingBlanks) { null }
     val columns = fullPadded.chunked(7).takeLast(12)
+    // Wave reveal left-to-right (~450ms total)
+    val waveProgress = remember { Animatable(0f) }
+    LaunchedEffect(columns.size) {
+        waveProgress.snapTo(0f)
+        waveProgress.animateTo(1f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -81,8 +93,16 @@ fun MonoCalendarHeatmap(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                columns.forEach { week ->
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                columns.forEachIndexed { colIdx, week ->
+                    val colStart = colIdx.toFloat() / columns.size.coerceAtLeast(1)
+                    val colAlpha = ((waveProgress.value - colStart * 0.72f) / 0.28f).coerceIn(0f, 1f)
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.graphicsLayer {
+                            alpha = colAlpha
+                            scaleY = 0.85f + 0.15f * colAlpha
+                        }
+                    ) {
                         week.forEach { cell ->
                             if (cell == null) {
                                 Box(modifier = Modifier.size(16.dp))

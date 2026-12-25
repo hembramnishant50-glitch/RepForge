@@ -43,6 +43,33 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- Grease the Groove daytime micro-set reminder & 1-tap quick log -->
+        <receiver
+            android:name=".reminders.GtgReminderReceiver"
+            android:enabled="true"
+            android:exported="false" />
+        <receiver
+            android:name=".reminders.GtgQuickLogReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Offline Sunday Weekly Report notification -->
+        <receiver
+            android:name=".reminders.WeeklyReportReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- FileProvider for offline Monthly Boss Summary PNG sharing -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Reschedule reminders on boot / time change -->
         <receiver
             android:name=".reminders.BootReceiver"
@@ -132,6 +159,23 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/repforge_widget_plan_info" />
         </receiver>
+
+        <!-- Home Screen 1-Tap Quick-Log Widget (3x1: +5 / +10) -->
+        <receiver
+            android:name=".widget.RepForgeQuickLogWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ql_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/repforge_widget_quicklog_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.QuickLogWidgetReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
     </application>
 </manifest>

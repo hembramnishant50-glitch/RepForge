@@ -47,6 +47,18 @@ class BootReceiver : BroadcastReceiver() {
                         minute = prefs.reminderMinute
                     )
                 }
+                if (prefs.onboardingCompleted && prefs.gtgEnabled) {
+                    GreaseTheGrooveScheduler.scheduleNext(
+                        context = context,
+                        enabled = true,
+                        intervalHours = prefs.gtgIntervalHours,
+                        startHour = prefs.gtgStartHour,
+                        endHour = prefs.gtgEndHour
+                    )
+                }
+                if (prefs.onboardingCompleted && prefs.weeklyReportEnabled) {
+                    WeeklyReportScheduler.scheduleNextSunday(context, true)
+                }
             } finally {
                 pendingResult.finish()
             }
