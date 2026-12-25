@@ -6,7 +6,7 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/RELEASE-v1.1.0_(1.8_MB)-000000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hembramnishant50-glitch/RepForge/releases/latest)
+[![Release](https://img.shields.io/badge/RELEASE-v1.1.1_(1.8_MB)-000000?style=for-the-badge&logo=github&logoColor=white)](https://github.com/hembramnishant50-glitch/RepForge/releases/latest)
 [![Offline](https://img.shields.io/badge/OFFLINE-100%25_PRIVATE-000000?style=for-the-badge&logo=shieldsdotio&logoColor=white)](#privacy--offline-guarantee)
 [![Kotlin](https://img.shields.io/badge/KOTLIN-2.1.21-000000?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack)
 [![Jetpack Compose](https://img.shields.io/badge/COMPOSE-MATERIAL_3-000000?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#tech-stack)

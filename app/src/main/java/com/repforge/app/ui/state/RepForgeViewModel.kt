@@ -160,7 +160,8 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
             todayEpochDay = todayEpoch,
             trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(prefs.daysPerWeek),
             dailyGoal = prefs.dailyRepGoal,
-            lastRevivalEpoch = prefs.lastStreakRevivalEpoch
+            lastRevivalEpoch = prefs.lastStreakRevivalEpoch,
+            bonusFreezeTokens = prefs.bonusFreezeTokens
         )
 
         MainUiState(

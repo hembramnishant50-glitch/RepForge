@@ -61,7 +61,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 1. Exact (x, y) hairline ripple radiating outward on every rep tap. */
-data class RipplePoint(val id: Long, val offset: Offset)
+data class RipplePoint(val id: Long, val offset: Offset, val progress: Animatable<Float, *>)
 
 @Composable
 fun RepImpactRippleCanvas(
@@ -102,7 +102,6 @@ fun InkFillCurtainContent(
     )
     val ripples = remember { mutableStateListOf<RipplePoint>() }
     val scope = rememberCoroutineScope()
-    val pulseTick = remember { Animatable(0f) }
 
     Box(
         modifier = modifier
@@ -113,11 +112,12 @@ fun InkFillCurtainContent(
                 if (!enabled) return@pointerInput
                 detectTapGestures { pos ->
                     val id = System.nanoTime()
-                    ripples.add(RipplePoint(id, pos))
+                    val anim = Animatable(0f)
+                    val pt = RipplePoint(id, pos, anim)
+                    ripples.add(pt)
                     onTapAt(pos)
                     scope.launch {
-                        pulseTick.snapTo(0f)
-                        pulseTick.animateTo(1f, tween(420))
+                        anim.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
                         ripples.removeAll { it.id == id }
                     }
                 }
@@ -140,15 +140,13 @@ fun InkFillCurtainContent(
                     size = androidx.compose.ui.geometry.Size(size.width, fillH)
                 )
             }
-            // Trigger redraw via pulseTick.value
-            val ignored = pulseTick.value
             ripples.forEach { r ->
-                val age = ((System.nanoTime() - r.id) / 420_000_000f).coerceIn(0f, 1f)
+                val age = r.progress.value.coerceIn(0f, 1f)
                 if (age < 1f) {
                     val col = if (r.offset.y >= topY) PureWhite else PureBlack
                     drawCircle(
-                        color = col.copy(alpha = (1f - age) * 0.7f),
-                        radius = 18f + age * size.minDimension * 0.42f + ignored * 0f,
+                        color = col.copy(alpha = (1f - age) * 0.72f),
+                        radius = 18f + age * size.minDimension * 0.44f,
                         center = r.offset,
                         style = Stroke(width = (3f - 2f * age).coerceAtLeast(1f))
                     )

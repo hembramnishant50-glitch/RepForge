@@ -71,6 +71,19 @@ object MonthlyPosterGenerator {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
+        // Auto-fit helper for long names / large numbers
+        fun fitTextSize(text: String, paint: Paint, maxWidth: Float, maxSize: Float, minSize: Float = 24f) {
+            paint.textSize = maxSize
+            while (paint.textSize > minSize && paint.measureText(text) > maxWidth) {
+                paint.textSize -= 2f
+            }
+        }
+        val safeName = displayName.uppercase().ifBlank { "ATHLETE" }
+        fitTextSize(safeName, labelPaint, w - 208f, 30f, 20f)
+        val repsStr = totalReps.toString()
+        fitTextSize(repsStr, bigPaint, w - 208f, 156f, 88f)
+        fitTextSize(rankTitle, statVal, (w - 208f) * 0.48f, 86f, 44f)
+
         // Crisp outer sharp frame
         c.drawRect(56f, 56f, w - 56f, h - 56f, stroke)
 
@@ -79,12 +92,12 @@ object MonthlyPosterGenerator {
         c.drawText("REPFORGE  •  MONTHLY SUMMARY", 104f, 128f, whiteBold)
 
         c.drawText(monthLabel.uppercase(), 104f, 270f, titlePaint)
-        c.drawText(displayName.uppercase(), 104f, 324f, labelPaint)
+        c.drawText(safeName, 104f, 324f, labelPaint)
         c.drawLine(104f, 368f, w - 104f, 368f, thinLine)
 
         // Hero total reps block
         c.drawText("TOTAL PUSH-UPS", 104f, 444f, labelPaint)
-        c.drawText(totalReps.toString(), 100f, 594f, bigPaint)
+        c.drawText(repsStr, 100f, 594f, bigPaint)
         c.drawLine(104f, 650f, w - 104f, 650f, thinLine)
 
         // 2x2 metrics grid

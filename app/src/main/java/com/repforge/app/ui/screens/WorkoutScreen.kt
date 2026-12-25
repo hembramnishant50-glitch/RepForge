@@ -2,6 +2,7 @@ package com.repforge.app.ui.screens
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -177,6 +178,7 @@ fun WorkoutScreen(
     var tempoProgress by remember { mutableStateOf(0f) }
     var sensorNear by remember { mutableStateOf(false) }
     var showFinishEarlyDialog by remember { mutableStateOf(false) }
+    var hasFinished by remember { mutableStateOf(false) }
     var tapPulse by remember { mutableLongStateOf(0L) }
     var liveToastBadge by remember { mutableStateOf<BadgeId?>(null) }
     val toastedThisSession = remember { mutableStateListOf<BadgeId>() }
@@ -314,7 +316,15 @@ fun WorkoutScreen(
         }
     }
 
+    // Intercept hardware Back cleanly during warm-up / workout
+    BackHandler {
+        if (showWarmUp) showWarmUp = false
+        else showFinishEarlyDialog = true
+    }
+
     fun finalizeWorkout(includeCurrentPartial: Boolean) {
+        if (hasFinished) return
+        hasFinished = true
         val list = completedSets.toMutableList()
         if (!isDeckMode && includeCurrentPartial && currentCount > 0 && currentSetIndex < plan.sets.size) {
             list.add(
@@ -342,6 +352,8 @@ fun WorkoutScreen(
         )
         feedbackHelper.setComplete(hapticsEnabled, soundEnabled)
         if (currentSetIndex + 1 >= plan.sets.size) {
+            if (hasFinished) return
+            hasFinished = true
             val totalLogged = completedSets.sumOf { it.completed }
             if (totalLogged <= 0) {
                 onPersistProgress(null)
@@ -647,7 +659,9 @@ fun WorkoutScreen(
             AnimatedContent(targetState = isResting, modifier = Modifier.weight(1f), label = "restOrWork") { resting ->
                 if (resting) {
                     Column(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -1014,6 +1028,8 @@ private fun MonoWorkoutSummary(
     var pendingSlamIndex by remember { mutableIntStateOf(0) }
     var selectedQuality by remember { mutableStateOf<FormQuality?>(null) }
     val showParticles = summary.newRecords.isNotEmpty() || summary.leveledUp || summary.ghostWon == true || summary.mode == WorkoutMode.MAX_TEST
+
+    BackHandler { onDone() }
 
     Box(modifier = Modifier.fillMaxSize().background(PureWhite).systemBarsPadding()) {
         Column(

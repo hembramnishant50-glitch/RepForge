@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.repforge.app.BuildConfig
@@ -395,8 +397,15 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).background(LightGrayBox),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Speed, contentDescription = null, tint = PureBlack, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Metronome (${state.prefs.metronomeBpm} BPM)", style = MaterialTheme.typography.titleMedium)
+                            Text("Metronome (${state.prefs.metronomeBpm} BPM)", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
                                 SharpOutlinedButton("-10", { onMetronomeChange(state.prefs.metronomeEnabled, (state.prefs.metronomeBpm - 10).coerceAtLeast(40)) }, height = 32.dp)
                                 SharpOutlinedButton("+10", { onMetronomeChange(state.prefs.metronomeEnabled, (state.prefs.metronomeBpm + 10).coerceAtMost(100)) }, height = 32.dp)
@@ -420,20 +429,39 @@ fun ProfileScreen(
                         onClick = onSendTestWeeklyReport
                     )
                     MonoDivider()
+                    val canBuyFreeze = state.prefs.totalXp >= 500 && state.streak.freezeTokensRemaining < 3
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Box(
+                            modifier = Modifier.size(40.dp).background(LightGrayBox),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.AcUnit, contentDescription = null, tint = PureBlack, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Streak Freeze Shop", style = MaterialTheme.typography.titleMedium)
+                            Text("Streak Freeze Shop", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("Held: ${state.streak.freezeTokensRemaining}/3 • 500 XP each", style = MaterialTheme.typography.labelSmall, color = TextGray)
                         }
-                        SharpOutlinedButton(
-                            "BUY (500)",
-                            onBuyFreeze,
-                            height = 38.dp
-                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .border(1.2.dp, if (canBuyFreeze) PureBlack else HairlineGray)
+                                .background(if (canBuyFreeze) PureWhite else SoftGrayBg)
+                                .clickable(enabled = canBuyFreeze, onClick = onBuyFreeze)
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (state.streak.freezeTokensRemaining >= 3) "MAX 3/3" else "BUY (500)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (canBuyFreeze) PureBlack else TextGray
+                            )
+                        }
                     }
                     MonoDivider()
                     SettingsToggleRow(Icons.Rounded.Sensors, "Proximity default", state.prefs.proximityDefaultEnabled, onProximityChange)
@@ -458,7 +486,13 @@ fun ProfileScreen(
                             Icon(Icons.Rounded.Shield, contentDescription = null, tint = PureBlack, modifier = Modifier.size(20.dp))
                         }
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text("Daily rep goal: ${state.prefs.dailyRepGoal}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text(
+                            "Daily rep goal: ${state.prefs.dailyRepGoal}",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                         SharpOutlinedButton("-5", { onDailyGoalChange((state.prefs.dailyRepGoal - 5).coerceAtLeast(10)) }, height = 38.dp)
                         Spacer(modifier = Modifier.width(6.dp))
                         SharpOutlinedButton("+5", { onDailyGoalChange((state.prefs.dailyRepGoal + 5).coerceAtMost(500)) }, height = 38.dp)
@@ -666,11 +700,20 @@ fun ProfileScreen(
                             SharpOutlinedButton("+", { reps = (reps + 1).coerceAtMost(30) }, height = 34.dp)
                         }
                     }
-                    Text(
-                        "Window: ${formatTime12Hour(startH, 0)} – ${formatTime12Hour(endH, 0)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextGray
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Start: ${formatTime12Hour(startH, 0)}", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SharpOutlinedButton("-", { startH = (startH - 1).coerceAtLeast(5) }, height = 32.dp)
+                            SharpOutlinedButton("+", { startH = (startH + 1).coerceAtMost(endH - 1) }, height = 32.dp)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("End: ${formatTime12Hour(endH, 0)}", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SharpOutlinedButton("-", { endH = (endH - 1).coerceAtLeast(startH + 1) }, height = 32.dp)
+                            SharpOutlinedButton("+", { endH = (endH + 1).coerceAtMost(23) }, height = 32.dp)
+                        }
+                    }
                     SharpOutlinedButton("SEND TEST (1-TAP LOG)", onSendTestGtg, Modifier.fillMaxWidth(), height = 40.dp)
                 }
             },
@@ -774,7 +817,7 @@ private fun SettingsRow(icon: ImageVector, label: String, value: String, onClick
             Icon(icon, contentDescription = null, tint = PureBlack, modifier = Modifier.size(20.dp))
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (value.isNotBlank()) {
             Text(value, style = MaterialTheme.typography.bodyMedium, color = TextGray)
             Spacer(modifier = Modifier.width(4.dp))
@@ -798,7 +841,7 @@ private fun SettingsToggleRow(icon: ImageVector, label: String, checked: Boolean
             Icon(icon, contentDescription = null, tint = PureBlack, modifier = Modifier.size(20.dp))
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         SharpToggle(checked = checked, onCheckedChange = onToggle, label = label)
     }
 }

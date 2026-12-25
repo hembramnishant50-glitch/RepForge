@@ -261,6 +261,23 @@ fun MonoTrendLine(
         }
         return
     }
+    if (points.size == 1) {
+        val pt = points.first()
+        Column(
+            modifier = modifier.fillMaxWidth().height(height),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
+                val cy = size.height / 2f
+                drawLine(HairlineGray, Offset(0f, cy), Offset(size.width, cy), 2f)
+                drawRect(PureBlack, topLeft = Offset(size.width / 2f - 7f, cy - 7f), size = Size(14f, 14f))
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text("${pt.label}: ${pt.value} reps  •  Log 2+ days to draw your curve", style = MaterialTheme.typography.labelSmall, color = TextGray)
+        }
+        return
+    }
     val minV = (points.minOf { it.value } - 2).coerceAtLeast(0)
     val maxV = (points.maxOf { it.value } + 2).coerceAtLeast(minV + 4)
     val span = (maxV - minV).toFloat()

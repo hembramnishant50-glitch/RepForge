@@ -128,7 +128,8 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
                 workoutEpochDays = sessions.map { it.dateEpochDay }.toSet(),
                 todayEpochDay = todayEpoch,
                 trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(prefs.daysPerWeek),
-                startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
+                startingFreezeTokens = (StreakEngine.INITIAL_FREEZE_TOKENS + prefs.bonusFreezeTokens)
+                    .coerceAtMost(StreakEngine.MAX_FREEZE_TOKENS)
             ).currentStreak
 
             val todayReps = repsByDay[todayEpoch] ?: 0

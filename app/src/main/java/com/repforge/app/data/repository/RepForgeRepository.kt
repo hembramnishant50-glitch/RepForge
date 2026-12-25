@@ -323,7 +323,7 @@ class RepForgeRepository(
 
         // Mode-specific bests & Streak Revival tracking
         var streakRevived = false
-        if (mode == WorkoutMode.DECK_OF_CARDS && deckCardCount >= 12) {
+        if (deckFullComplete) {
             prefs.updateBestDeckSeconds(durationSeconds)
         }
         if (mode == WorkoutMode.AMRAP && countdownSeconds > 0) {
@@ -396,7 +396,9 @@ class RepForgeRepository(
         deckClearedCount = sessions.count {
             it.mode == WorkoutMode.DECK_OF_CARDS.name && it.adaptationNote == "DECK_COMPLETE"
         },
-        sallyCompletedCount = sessions.count { it.mode == WorkoutMode.BRING_SALLY_UP.name },
+        sallyCompletedCount = sessions.count {
+            it.mode == WorkoutMode.BRING_SALLY_UP.name && it.durationSeconds >= 170
+        },
         pyramidCompletedCount = sessions.count { it.mode == WorkoutMode.PYRAMID.name },
         redemptionsCompleted = sessions.count { it.mode == WorkoutMode.STREAK_REVIVAL.name }
     )
@@ -507,11 +509,13 @@ class RepForgeRepository(
             }
 
             // Recompute badges cleanly
+            val startFreezes = (StreakEngine.INITIAL_FREEZE_TOKENS + currentPrefs.bonusFreezeTokens)
+                .coerceAtMost(StreakEngine.MAX_FREEZE_TOKENS)
             val streakAfter = StreakEngine.computeStreak(
                 workoutEpochDays = remainingSessions.map { it.dateEpochDay }.toSet(),
                 todayEpochDay = LocalDate.now().toEpochDay(),
                 trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(currentPrefs.daysPerWeek),
-                startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
+                startingFreezeTokens = startFreezes
             )
             val chalProgress = db.challengeDao().getAllProgressOnce()
             val validBadges = XpEngine.evaluateUnlockedBadges(
@@ -529,7 +533,8 @@ class RepForgeRepository(
             workoutEpochDays = updatedSessions.map { it.dateEpochDay }.toSet(),
             todayEpochDay = LocalDate.now().toEpochDay(),
             trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(currentPrefs.daysPerWeek),
-            startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
+            startingFreezeTokens = (StreakEngine.INITIAL_FREEZE_TOKENS + currentPrefs.bonusFreezeTokens)
+                .coerceAtMost(StreakEngine.MAX_FREEZE_TOKENS)
         )
         val newXp = (currentPrefs.totalXp - target.xpEarned).coerceAtLeast(0)
         prefs.updateAfterWorkout(

@@ -129,6 +129,8 @@ fun PracticeScreen(
     val estimatedKcal = (displayReps * 0.35f).toInt()
     val fullDateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy")
 
+    var statusBanner by remember { mutableStateOf<String?>(null) }
+
     Column(modifier = Modifier.fillMaxSize().background(PureWhite)) {
         MonoTopBar(
             title = "PRACTICE",
@@ -538,7 +540,7 @@ fun PracticeScreen(
                         SharpPrimaryButton(
                             text = "SHARE",
                             onClick = {
-                                MonthlyPosterGenerator.generateAndShare(
+                                val res = MonthlyPosterGenerator.generateAndShare(
                                     context = context,
                                     monthLabel = monthLabel,
                                     displayName = state.prefs.displayName,
@@ -549,10 +551,17 @@ fun PracticeScreen(
                                     rankTitle = state.rankTitle,
                                     level = state.userLevel
                                 )
+                                res.onFailure {
+                                    statusBanner = "Could not share poster: ${it.message ?: "unknown error"}"
+                                }
                             },
                             modifier = Modifier.width(96.dp),
                             height = 42.dp
                         )
+                    }
+                    if (statusBanner != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(statusBanner!!, style = MaterialTheme.typography.labelSmall, color = TextGray)
                     }
                 }
             }

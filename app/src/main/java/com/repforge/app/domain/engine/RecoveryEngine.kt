@@ -51,7 +51,8 @@ object RecoveryEngine {
         todayEpochDay: Long,
         trainingDaysOfWeek: Set<Int>,
         dailyGoal: Int,
-        lastRevivalEpoch: Long
+        lastRevivalEpoch: Long,
+        bonusFreezeTokens: Int = 0
     ): StreakRevivalState? {
         val yesterday = todayEpochDay - 1L
         if (lastRevivalEpoch == todayEpochDay) return null
@@ -62,17 +63,19 @@ object RecoveryEngine {
 
         // Evaluate as of 'yesterday + 1' (= today) so yesterday itself is judged as a completed missed day,
         // and as of 'yesterday' so day-2 is judged as completed (avoiding StreakEngine's in-progress-today skip).
+        val startingFreezes = (StreakEngine.INITIAL_FREEZE_TOKENS + bonusFreezeTokens)
+            .coerceIn(0, StreakEngine.MAX_FREEZE_TOKENS)
         val resultBeforeYesterday = StreakEngine.computeStreak(
             workoutEpochDays = workoutEpochDays,
             todayEpochDay = yesterday,
             trainingDaysOfWeek = trainingDaysOfWeek,
-            startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
+            startingFreezeTokens = startingFreezes
         )
         val resultAfterYesterday = StreakEngine.computeStreak(
             workoutEpochDays = workoutEpochDays,
             todayEpochDay = todayEpochDay,
             trainingDaysOfWeek = trainingDaysOfWeek,
-            startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
+            startingFreezeTokens = startingFreezes
         )
         if (resultBeforeYesterday.currentStreak >= 2 && resultAfterYesterday.currentStreak == 0) {
             return StreakRevivalState(

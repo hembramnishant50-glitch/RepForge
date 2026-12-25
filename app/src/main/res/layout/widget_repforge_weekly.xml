@@ -68,11 +68,12 @@
         android:scaleType="fitXY"
         android:importantForAccessibility="no" />
 
-    <View
+    <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="6dp"
-        android:background="#ECECEC" />
+        android:background="#ECECEC"
+        android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/widget_weekly_footer"
