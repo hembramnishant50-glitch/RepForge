@@ -10,6 +10,7 @@
 [![Offline](https://img.shields.io/badge/OFFLINE-100%25_PRIVATE-000000?style=for-the-badge&logo=shieldsdotio&logoColor=white)](#privacy--offline-guarantee)
 [![Kotlin](https://img.shields.io/badge/KOTLIN-2.1.21-000000?style=for-the-badge&logo=kotlin&logoColor=white)](#tech-stack)
 [![Jetpack Compose](https://img.shields.io/badge/COMPOSE-MATERIAL_3-000000?style=for-the-badge&logo=jetpackcompose&logoColor=white)](#tech-stack)
+[![License: MIT](https://img.shields.io/badge/LICENSE-MIT_OPEN_SOURCE-000000?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Tests](https://img.shields.io/badge/TESTS-30%2F30_PASSING-000000?style=for-the-badge&logo=junit5&logoColor=white)](#testing)
 
 <br />
@@ -244,8 +245,17 @@ All core business engines are pure, Android-free, and covered by deterministic u
 
 ---
 
+## License & Open Source
+
+**RepForge is completely free for everyone and fully open source under the [MIT License](LICENSE).**
+
+- Zero cost, zero ads, zero tracking, zero locked features.
+- Anyone is welcome to view, fork, edit, customize, share, or contribute via [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
 <div align="center">
 
-**REPFORGE** · Built for consistency. Zero noise. 100% offline.
+**REPFORGE** · Built for consistency. Zero noise. 100% offline & open source.
 
 </div>
