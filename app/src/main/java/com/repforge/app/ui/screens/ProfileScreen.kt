@@ -38,8 +38,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +46,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +63,7 @@ import com.repforge.app.ui.components.MonoTopBar
 import com.repforge.app.ui.components.SharpCard
 import com.repforge.app.ui.components.SharpOutlinedButton
 import com.repforge.app.ui.components.SharpProgressBar
+import com.repforge.app.ui.components.SharpToggle
 import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.theme.HairlineGray
 import com.repforge.app.ui.theme.LightGrayBox
@@ -91,6 +92,7 @@ fun ProfileScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showNameDialog by remember { mutableStateOf(false) }
+    var showBadgesDialog by remember { mutableStateOf(false) }
     var showSafetyDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
@@ -241,7 +243,7 @@ fun ProfileScreen(
                         icon = Icons.Rounded.EmojiEvents,
                         label = "Badges unlocked",
                         value = "${state.unlockedBadges.size} / ${BadgeId.entries.size}",
-                        onClick = {}
+                        onClick = { showBadgesDialog = true }
                     )
                     MonoDivider()
                     SettingsRow(
@@ -341,14 +343,13 @@ fun ProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Enabled (%02d:%02d)".format(state.prefs.reminderHour, state.prefs.reminderMinute))
-                        Switch(
+                        SharpToggle(
                             checked = state.prefs.reminderEnabled,
                             onCheckedChange = { en ->
                                 if (en && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else onReminderChange(en, state.prefs.reminderHour, state.prefs.reminderMinute)
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = PureWhite, checkedTrackColor = PureBlack)
+                            }
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -358,11 +359,66 @@ fun ProfileScreen(
                         SharpOutlinedButton("+1H", {
                             onReminderChange(state.prefs.reminderEnabled, (state.prefs.reminderHour + 1) % 24, state.prefs.reminderMinute)
                         }, Modifier.weight(1f), height = 40.dp)
+                        SharpOutlinedButton("+15M", {
+                            onReminderChange(state.prefs.reminderEnabled, state.prefs.reminderHour, (state.prefs.reminderMinute + 15) % 60)
+                        }, Modifier.weight(1f), height = 40.dp)
                         SharpOutlinedButton("TEST", onSendTestNotification, Modifier.weight(1f), height = 40.dp)
                     }
                 }
             },
             confirmButton = { TextButton(onClick = { showReminderDialog = false }) { Text("DONE", color = PureBlack, fontWeight = FontWeight.Black) } }
+        )
+    }
+
+    if (showBadgesDialog) {
+        AlertDialog(
+            onDismissRequest = { showBadgesDialog = false },
+            containerColor = PureWhite,
+            title = { Text("BADGES (${state.unlockedBadges.size}/${BadgeId.entries.size})", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .height(340.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    BadgeId.entries.forEach { badge ->
+                        val unlocked = state.unlockedBadges.contains(badge)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (unlocked) PureBlack else SoftGrayBg)
+                                .border(1.dp, if (unlocked) PureBlack else HairlineGray)
+                                .padding(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    badge.title.uppercase(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (unlocked) PureWhite else PureBlack
+                                )
+                                Text(
+                                    badge.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (unlocked) PureWhite.copy(alpha = 0.78f) else TextGray
+                                )
+                            }
+                            Text(
+                                if (unlocked) "UNLOCKED" else badge.requirementLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (unlocked) PureWhite else TextGray
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBadgesDialog = false }) {
+                    Text("CLOSE", color = PureBlack, fontWeight = FontWeight.Black)
+                }
+            }
         )
     }
 
@@ -466,15 +522,6 @@ private fun SettingsToggleRow(icon: ImageVector, label: String, checked: Boolean
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = PureWhite,
-                checkedTrackColor = PureBlack,
-                uncheckedThumbColor = PureBlack,
-                uncheckedTrackColor = PureWhite
-            )
-        )
+        SharpToggle(checked = checked, onCheckedChange = onToggle)
     }
 }

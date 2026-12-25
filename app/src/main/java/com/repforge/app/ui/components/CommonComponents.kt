@@ -260,6 +260,30 @@ fun MonoEmptyBox(
 }
 
 @Composable
+fun SharpToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .width(52.dp)
+            .height(28.dp)
+            .background(if (checked) PureBlack else PureWhite)
+            .border(1.5.dp, PureBlack)
+            .clickable { onCheckedChange(!checked) }
+            .padding(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
+                .background(if (checked) PureWhite else PureBlack)
+        )
+    }
+}
+
+@Composable
 fun MonoDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(modifier = modifier, thickness = 1.dp, color = HairlineGray)
 }

@@ -296,6 +296,11 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         durationSeconds: Int,
         completedSets: List<CompletedSetSnapshot>
     ) {
+        if (completedSets.sumOf { it.completed } <= 0) {
+            viewModelScope.launch { repository.saveInProgressSession(null) }
+            clearActiveWorkout()
+            return
+        }
         viewModelScope.launch {
             val summary = repository.finishWorkout(
                 title = plan.title,

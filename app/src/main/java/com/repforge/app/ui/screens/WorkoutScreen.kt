@@ -197,7 +197,13 @@ fun WorkoutScreen(
         )
         feedbackHelper.setComplete(hapticsEnabled, soundEnabled)
         if (currentSetIndex + 1 >= plan.sets.size) {
-            onFinishWorkout(startedAtMillis, elapsedSeconds.coerceAtLeast(1), completedSets.toList())
+            val totalLogged = completedSets.sumOf { it.completed }
+            if (totalLogged <= 0) {
+                onPersistProgress(null)
+                onExit()
+            } else {
+                onFinishWorkout(startedAtMillis, elapsedSeconds.coerceAtLeast(1), completedSets.toList())
+            }
         } else {
             currentSetIndex += 1
             repCounter.reset()

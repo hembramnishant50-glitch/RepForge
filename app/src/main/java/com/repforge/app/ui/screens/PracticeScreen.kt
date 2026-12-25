@@ -77,6 +77,10 @@ fun PracticeScreen(
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var rangeTab by remember { mutableIntStateOf(0) } // 0=Day, 1=Week, 2=Month, 3=Year
     var selectedHeatmapDay by remember { mutableStateOf<Long?>(null) }
+    var showStats by remember { mutableStateOf(true) }
+    var showInsights by remember { mutableStateOf(true) }
+    var showProgression by remember { mutableStateOf(true) }
+    var showJourney by remember { mutableStateOf(true) }
 
     val selectedEpoch = selectedDate.toEpochDay()
     val repsOnSelectedDay = state.sessions.filter { it.dateEpochDay == selectedEpoch }.sumOf { it.totalReps }
@@ -222,11 +226,12 @@ fun PracticeScreen(
                     icon = Icons.AutoMirrored.Rounded.ShowChart,
                     title = "YOUR STATS",
                     subtitle = "Real offline push-up progress",
-                    expanded = true,
-                    onToggle = {}
+                    expanded = showStats,
+                    onToggle = { showStats = !showStats }
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
+                if (showStats) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -288,6 +293,7 @@ fun PracticeScreen(
                         )
                     }
                 }
+                }
             }
 
             // TRAINING INSIGHTS (3 crisp bordered boxes)
@@ -296,9 +302,10 @@ fun PracticeScreen(
                     icon = Icons.AutoMirrored.Rounded.MenuBook,
                     title = "TRAINING INSIGHTS",
                     subtitle = "Trends, consistency & averages",
-                    expanded = true,
-                    onToggle = {}
+                    expanded = showInsights,
+                    onToggle = { showInsights = !showInsights }
                 )
+                if (showInsights) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -322,6 +329,7 @@ fun PracticeScreen(
                         Text("${state.progress.avgRepsPerActiveDay}", style = MaterialTheme.typography.headlineMedium)
                         Text("reps", style = MaterialTheme.typography.bodyMedium, color = TextGray)
                     }
+                }
                 }
             }
 
@@ -384,18 +392,20 @@ fun PracticeScreen(
                     icon = Icons.AutoMirrored.Rounded.ShowChart,
                     title = "PROGRESSION",
                     subtitle = chartSubtitle,
-                    expanded = true,
-                    onToggle = {}
+                    expanded = showProgression,
+                    onToggle = { showProgression = !showProgression }
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                SharpCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PushUpIconBox(size = 34.dp, bordered = false)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("PUSH-UPS", style = MaterialTheme.typography.titleMedium)
+                if (showProgression) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SharpCard {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PushUpIconBox(size = 34.dp, bordered = false)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("PUSH-UPS", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        MonoBarChart(points = chartPoints)
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    MonoBarChart(points = chartPoints)
                 }
             }
 
@@ -405,9 +415,10 @@ fun PracticeScreen(
                     icon = Icons.Rounded.Public,
                     title = "FITNESS JOURNEY",
                     subtitle = "Unlock milestones as lifetime reps climb",
-                    expanded = true,
-                    onToggle = {}
+                    expanded = showJourney,
+                    onToggle = { showJourney = !showJourney }
                 )
+                if (showJourney) {
                 Spacer(modifier = Modifier.height(8.dp))
                 val nextMilestone = ChallengeCatalog.journeyMilestones.firstOrNull { state.progress.totalReps < it.requiredReps }
                 Row(
@@ -452,6 +463,7 @@ fun PracticeScreen(
                     "${nextMilestone.requiredReps - state.progress.totalReps} reps to ${nextMilestone.label}"
                 } else "All journey milestones unlocked!"
                 Text(label, style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                }
             }
 
             // Estimated Calories card

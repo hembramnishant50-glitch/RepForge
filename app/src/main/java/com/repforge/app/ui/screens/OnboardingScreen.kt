@@ -26,8 +26,6 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,6 +49,7 @@ import com.repforge.app.ui.components.SharpOutlinedButton
 import com.repforge.app.ui.components.SharpPrimaryButton
 import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpTag
+import com.repforge.app.ui.components.SharpToggle
 import com.repforge.app.ui.theme.HairlineGray
 import com.repforge.app.ui.theme.PureBlack
 import com.repforge.app.ui.theme.PureWhite
@@ -327,16 +326,7 @@ private fun PushUpAssessmentStep(
                             color = TextGray
                         )
                     }
-                    Switch(
-                        checked = reminderEnabled,
-                        onCheckedChange = onReminderToggle,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = PureWhite,
-                            checkedTrackColor = PureBlack,
-                            uncheckedThumbColor = PureBlack,
-                            uncheckedTrackColor = PureWhite
-                        )
-                    )
+                    SharpToggle(checked = reminderEnabled, onCheckedChange = onReminderToggle)
                 }
                 if (reminderEnabled) {
                     Spacer(modifier = Modifier.height(10.dp))

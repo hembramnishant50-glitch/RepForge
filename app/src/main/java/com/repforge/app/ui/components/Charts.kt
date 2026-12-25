@@ -2,6 +2,7 @@ package com.repforge.app.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +36,11 @@ import com.repforge.app.ui.theme.LightGrayBox
 import com.repforge.app.ui.theme.MidGray
 import com.repforge.app.ui.theme.PureBlack
 import com.repforge.app.ui.theme.TextGray
+import java.time.LocalDate
 
 /**
- * Pure B&W sharp square 12-week heatmap matching the reference "LAST 12 WEEKS" layout
- * with S/M/T/W/T/F/S rows and W1..W12 columns.
+ * Pure B&W sharp square 12-week heatmap aligned to real calendar Sun–Sat rows.
+ * Future days after today in the final column render blank so today sits on its true weekday row.
  */
 @Composable
 fun MonoCalendarHeatmap(
@@ -47,8 +49,16 @@ fun MonoCalendarHeatmap(
     onSelectDay: (DayHeatmapCell) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val columns = cells.chunked(7)
     val dayLabels = listOf("S", "M", "T", "W", "T", "F", "S")
+    val firstCell = cells.firstOrNull()
+    val leadingBlanks = if (firstCell != null) {
+        val iso = LocalDate.ofEpochDay(firstCell.epochDay).dayOfWeek.value // Mon=1..Sun=7
+        iso % 7 // Sun=0, Mon=1, ..., Sat=6
+    } else 0
+    val padded: List<DayHeatmapCell?> = List(leadingBlanks) { null } + cells
+    val trailingBlanks = (7 - (padded.size % 7)) % 7
+    val fullPadded = padded + List(trailingBlanks) { null }
+    val columns = fullPadded.chunked(7).takeLast(12)
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -67,24 +77,28 @@ fun MonoCalendarHeatmap(
                 columns.forEach { week ->
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         week.forEach { cell ->
-                            val bg = when (cell.level) {
-                                0 -> LightGrayBox
-                                1 -> Color(0xFFB5B5B5)
-                                2 -> Color(0xFF7A7A7A)
-                                3 -> Color(0xFF3A3A3A)
-                                else -> PureBlack
+                            if (cell == null) {
+                                Box(modifier = Modifier.size(16.dp))
+                            } else {
+                                val bg = when (cell.level) {
+                                    0 -> LightGrayBox
+                                    1 -> Color(0xFFB5B5B5)
+                                    2 -> Color(0xFF7A7A7A)
+                                    3 -> Color(0xFF3A3A3A)
+                                    else -> PureBlack
+                                }
+                                val isSelected = selectedEpochDay == cell.epochDay
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .background(bg)
+                                        .then(
+                                            if (isSelected) Modifier.border(1.5.dp, PureBlack)
+                                            else Modifier
+                                        )
+                                        .clickable { onSelectDay(cell) }
+                                )
                             }
-                            val isSelected = selectedEpochDay == cell.epochDay
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .background(bg)
-                                    .clickable { onSelectDay(cell) }
-                                    .then(
-                                        if (isSelected) Modifier.background(PureBlack)
-                                        else Modifier
-                                    )
-                            )
                         }
                     }
                 }
@@ -110,55 +124,29 @@ fun MonoCalendarHeatmap(
 }
 
 /**
- * Pure black flat-bar progression chart matching reference "PROGRESSION" screen.
+ * Pure black flat-bar progression chart with numeric values crisp ABOVE each bar.
  */
 @Composable
 fun MonoBarChart(
     points: List<ChartBarPoint>,
     modifier: Modifier = Modifier,
-    height: Dp = 156.dp
+    height: Dp = 148.dp
 ) {
     val maxVal = (points.maxOfOrNull { it.value } ?: 0).coerceAtLeast(1)
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Canvas(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(height)
+                .height(height),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (points.isEmpty()) return@Canvas
-            val count = points.size
-            val gap = size.width * 0.045f
-            val barW = ((size.width - gap * (count + 1)) / count).coerceAtLeast(12f)
-            val usableH = size.height - 6f
-
-            // Baseline rule
-            drawLine(HairlineGray, Offset(0f, usableH), Offset(size.width, usableH), strokeWidth = 2f)
-
-            points.forEachIndexed { idx, pt ->
-                val x = gap + idx * (barW + gap)
-                if (pt.value > 0) {
-                    val h = ((pt.value.toFloat() / maxVal.toFloat()) * usableH).coerceAtLeast(10f)
-                    drawRect(
-                        color = PureBlack,
-                        topLeft = Offset(x, usableH - h),
-                        size = Size(barW, h)
-                    )
-                } else {
-                    drawRect(
-                        color = LightGrayBox,
-                        topLeft = Offset(x, usableH - 6f),
-                        size = Size(barW, 6f)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
             points.forEach { pt ->
                 Column(
                     modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
                 ) {
                     if (pt.value > 0) {
                         Text(
@@ -167,15 +155,45 @@ fun MonoBarChart(
                             fontWeight = FontWeight.Black,
                             color = PureBlack
                         )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val barFraction = (pt.value.toFloat() / maxVal.toFloat()).coerceIn(0.08f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .height((height - 22.dp) * barFraction)
+                                .background(PureBlack)
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .height(4.dp)
+                                .background(LightGrayBox)
+                        )
                     }
-                    Text(
-                        text = pt.label,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (pt.value > 0) PureBlack else MidGray,
-                        textAlign = TextAlign.Center
-                    )
                 }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(HairlineGray)
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            points.forEach { pt ->
+                Text(
+                    text = pt.label,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (pt.value > 0) PureBlack else MidGray,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

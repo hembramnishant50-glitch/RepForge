@@ -91,9 +91,11 @@ fun MyPlanScreen(
         mutableStateOf("I'm your offline push-up coach. Tweak difficulty or tap a question below.")
     }
 
-    val completedSteps = state.planDays.count { it.isCompleted }
-    val totalSteps = state.planDays.size.coerceAtLeast(1)
+    val actionableDays = remember(state.planDays) { state.planDays.filter { !it.isRestDay } }
+    val completedSteps = actionableDays.count { it.isCompleted }
+    val totalSteps = actionableDays.size.coerceAtLeast(1)
     val planPct = ((completedSteps * 100f) / totalSteps).toInt().coerceIn(0, 100)
+    val remainingXp = actionableDays.filter { !it.isCompleted }.sumOf { it.totalTarget + 25 }
     val todayDay = state.currentPlanDay
     val upcomingDays = remember(state.planDays, todayDay) {
         val startIdx = state.planDays.indexOfFirst { it.dayNumber == todayDay?.dayNumber }.coerceAtLeast(0)
@@ -250,7 +252,7 @@ fun MyPlanScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("YOUR PATH", style = MaterialTheme.typography.labelLarge, color = TextGray)
-                            SharpTag("+${(totalSteps - completedSteps) * 35} XP", inverted = false)
+                            SharpTag("+${remainingXp} XP", inverted = false)
                         }
                         Spacer(modifier = Modifier.height(10.dp))
 
@@ -296,7 +298,10 @@ fun MyPlanScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             SharpTag("TODAY")
-                            SharpTag("+${todayDay.totalTarget + 25} XP", inverted = false)
+                            SharpTag(
+                                if (todayDay.isRestDay) "RECOVERY" else "+${todayDay.totalTarget + 25} XP",
+                                inverted = false
+                            )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
@@ -563,7 +568,7 @@ private fun PathNodeCircle(isActive: Boolean, exerciseId: String) {
                 .background(PureBlack),
             contentAlignment = Alignment.Center
         ) {
-            PushUpIconBox(exerciseId = exerciseId, size = 34.dp, inverted = true, bordered = false)
+            PushUpIconBox(exerciseId = exerciseId, size = 44.dp, inverted = true, bordered = false)
         }
     } else {
         Box(
@@ -608,7 +613,7 @@ private fun PathStepBox(day: RoadPlanDay, isActive: Boolean) {
                 color = if (isActive) PureBlack else TextGray
             )
             Text(
-                text = "+${day.totalTarget + 25} XP",
+                text = if (day.isRestDay) "0 XP" else "+${day.totalTarget + 25} XP",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextGray
             )
