@@ -1,0 +1,219 @@
+package com.repforge.app.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.google.gson.Gson
+import com.repforge.app.domain.model.InProgressSession
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "repforge_prefs")
+
+data class UserPrefsData(
+    val onboardingCompleted: Boolean = false,
+    val safetyAccepted: Boolean = false,
+    val displayName: String = "Athlete",
+    val maxPushUps: Int = 10,
+    val daysPerWeek: Int = 4,
+    val dailyRepGoal: Int = 25,
+    val totalXp: Int = 0,
+    val currentPlanDayNumber: Int = 1,
+    val consecutiveMisses: Int = 0,
+    val planScaleFactor: Float = 1.0f,
+    val freezeTokens: Int = 1,
+    val hapticsEnabled: Boolean = true,
+    val soundEnabled: Boolean = true,
+    val proximityDefaultEnabled: Boolean = false,
+    val reminderEnabled: Boolean = true,
+    val reminderHour: Int = 19,
+    val reminderMinute: Int = 0,
+    val lastDailyChallengeCompletedEpoch: Long = -1L,
+    val inProgressSessionJson: String = ""
+)
+
+class UserPreferences(private val context: Context) {
+
+    private val gson = Gson()
+
+    private object Keys {
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val SAFETY_ACCEPTED = booleanPreferencesKey("safety_accepted")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val MAX_PUSH_UPS = intPreferencesKey("max_push_ups")
+        val DAYS_PER_WEEK = intPreferencesKey("days_per_week")
+        val DAILY_REP_GOAL = intPreferencesKey("daily_rep_goal")
+        val TOTAL_XP = intPreferencesKey("total_xp")
+        val CURRENT_PLAN_DAY = intPreferencesKey("current_plan_day")
+        val CONSECUTIVE_MISSES = intPreferencesKey("consecutive_misses")
+        val PLAN_SCALE_FACTOR = floatPreferencesKey("plan_scale_factor")
+        val FREEZE_TOKENS = intPreferencesKey("freeze_tokens")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val SOUND_ENABLED = booleanPreferencesKey("sound_enabled")
+        val PROXIMITY_DEFAULT = booleanPreferencesKey("proximity_default")
+        val REMINDER_ENABLED = booleanPreferencesKey("reminder_enabled")
+        val REMINDER_HOUR = intPreferencesKey("reminder_hour")
+        val REMINDER_MINUTE = intPreferencesKey("reminder_minute")
+        val LAST_DAILY_EPOCH = longPreferencesKey("last_daily_epoch")
+        val IN_PROGRESS_SESSION = stringPreferencesKey("in_progress_session_json")
+    }
+
+    val prefsFlow: Flow<UserPrefsData> = context.dataStore.data.map { p ->
+        UserPrefsData(
+            onboardingCompleted = p[Keys.ONBOARDING_COMPLETED] ?: false,
+            safetyAccepted = p[Keys.SAFETY_ACCEPTED] ?: false,
+            displayName = p[Keys.DISPLAY_NAME] ?: "Athlete",
+            maxPushUps = p[Keys.MAX_PUSH_UPS] ?: 10,
+            daysPerWeek = p[Keys.DAYS_PER_WEEK] ?: 4,
+            dailyRepGoal = p[Keys.DAILY_REP_GOAL] ?: 25,
+            totalXp = p[Keys.TOTAL_XP] ?: 0,
+            currentPlanDayNumber = p[Keys.CURRENT_PLAN_DAY] ?: 1,
+            consecutiveMisses = p[Keys.CONSECUTIVE_MISSES] ?: 0,
+            planScaleFactor = p[Keys.PLAN_SCALE_FACTOR] ?: 1.0f,
+            freezeTokens = p[Keys.FREEZE_TOKENS] ?: 1,
+            hapticsEnabled = p[Keys.HAPTICS_ENABLED] ?: true,
+            soundEnabled = p[Keys.SOUND_ENABLED] ?: true,
+            proximityDefaultEnabled = p[Keys.PROXIMITY_DEFAULT] ?: false,
+            reminderEnabled = p[Keys.REMINDER_ENABLED] ?: true,
+            reminderHour = p[Keys.REMINDER_HOUR] ?: 19,
+            reminderMinute = p[Keys.REMINDER_MINUTE] ?: 0,
+            lastDailyChallengeCompletedEpoch = p[Keys.LAST_DAILY_EPOCH] ?: -1L,
+            inProgressSessionJson = p[Keys.IN_PROGRESS_SESSION] ?: ""
+        )
+    }
+
+    suspend fun getOnce(): UserPrefsData = prefsFlow.first()
+
+    suspend fun saveOnboarding(
+        safetyAccepted: Boolean,
+        maxPushUps: Int,
+        daysPerWeek: Int,
+        dailyRepGoal: Int,
+        startingXp: Int,
+        reminderEnabled: Boolean,
+        reminderHour: Int,
+        reminderMinute: Int
+    ) {
+        context.dataStore.edit { p ->
+            p[Keys.SAFETY_ACCEPTED] = safetyAccepted
+            p[Keys.ONBOARDING_COMPLETED] = true
+            p[Keys.MAX_PUSH_UPS] = maxPushUps
+            p[Keys.DAYS_PER_WEEK] = daysPerWeek.coerceIn(2, 6)
+            p[Keys.DAILY_REP_GOAL] = dailyRepGoal.coerceAtLeast(10)
+            p[Keys.TOTAL_XP] = startingXp
+            p[Keys.CURRENT_PLAN_DAY] = 1
+            p[Keys.CONSECUTIVE_MISSES] = 0
+            p[Keys.PLAN_SCALE_FACTOR] = 1.0f
+            p[Keys.FREEZE_TOKENS] = 1
+            p[Keys.REMINDER_ENABLED] = reminderEnabled
+            p[Keys.REMINDER_HOUR] = reminderHour
+            p[Keys.REMINDER_MINUTE] = reminderMinute
+        }
+    }
+
+    suspend fun updateAfterWorkout(
+        newTotalXp: Int,
+        newPlanDayNumber: Int? = null,
+        newConsecutiveMisses: Int? = null,
+        newPlanScaleFactor: Float? = null,
+        newMaxPushUps: Int? = null,
+        freezeTokens: Int? = null,
+        dailyChallengeEpochCompleted: Long? = null
+    ) {
+        context.dataStore.edit { p ->
+            p[Keys.TOTAL_XP] = newTotalXp
+            newPlanDayNumber?.let { p[Keys.CURRENT_PLAN_DAY] = it }
+            newConsecutiveMisses?.let { p[Keys.CONSECUTIVE_MISSES] = it }
+            newPlanScaleFactor?.let { p[Keys.PLAN_SCALE_FACTOR] = it }
+            newMaxPushUps?.let { p[Keys.MAX_PUSH_UPS] = it }
+            freezeTokens?.let { p[Keys.FREEZE_TOKENS] = it }
+            dailyChallengeEpochCompleted?.let { p[Keys.LAST_DAILY_EPOCH] = it }
+        }
+    }
+
+    suspend fun setPlanScaleFactor(scale: Float) {
+        context.dataStore.edit { it[Keys.PLAN_SCALE_FACTOR] = scale.coerceIn(0.6f, 1.8f) }
+    }
+
+    suspend fun resetPlanPointers() {
+        context.dataStore.edit { p ->
+            p[Keys.CURRENT_PLAN_DAY] = 1
+            p[Keys.CONSECUTIVE_MISSES] = 0
+            p[Keys.PLAN_SCALE_FACTOR] = 1.0f
+        }
+    }
+
+    suspend fun setDisplayName(name: String) {
+        context.dataStore.edit { it[Keys.DISPLAY_NAME] = name.trim().ifBlank { "Athlete" } }
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
+    suspend fun setSoundEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SOUND_ENABLED] = enabled }
+    }
+
+    suspend fun setProximityDefault(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PROXIMITY_DEFAULT] = enabled }
+    }
+
+    suspend fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
+        context.dataStore.edit { p ->
+            p[Keys.REMINDER_ENABLED] = enabled
+            p[Keys.REMINDER_HOUR] = hour.coerceIn(0, 23)
+            p[Keys.REMINDER_MINUTE] = minute.coerceIn(0, 59)
+        }
+    }
+
+    suspend fun setDailyRepGoal(goal: Int) {
+        context.dataStore.edit { it[Keys.DAILY_REP_GOAL] = goal.coerceIn(10, 500) }
+    }
+
+    suspend fun saveInProgressSession(session: InProgressSession?) {
+        val encoded = if (session == null) "" else gson.toJson(session)
+        context.dataStore.edit { it[Keys.IN_PROGRESS_SESSION] = encoded }
+    }
+
+    fun parseInProgressSession(json: String): InProgressSession? {
+        if (json.isBlank()) return null
+        return runCatching { gson.fromJson(json, InProgressSession::class.java) }.getOrNull()
+    }
+
+    suspend fun restoreFromBackup(data: UserPrefsData) {
+        context.dataStore.edit { p ->
+            p[Keys.ONBOARDING_COMPLETED] = data.onboardingCompleted
+            p[Keys.SAFETY_ACCEPTED] = data.safetyAccepted
+            p[Keys.DISPLAY_NAME] = data.displayName
+            p[Keys.MAX_PUSH_UPS] = data.maxPushUps
+            p[Keys.DAYS_PER_WEEK] = data.daysPerWeek
+            p[Keys.DAILY_REP_GOAL] = data.dailyRepGoal
+            p[Keys.TOTAL_XP] = data.totalXp
+            p[Keys.CURRENT_PLAN_DAY] = data.currentPlanDayNumber
+            p[Keys.CONSECUTIVE_MISSES] = data.consecutiveMisses
+            p[Keys.PLAN_SCALE_FACTOR] = data.planScaleFactor
+            p[Keys.FREEZE_TOKENS] = data.freezeTokens
+            p[Keys.HAPTICS_ENABLED] = data.hapticsEnabled
+            p[Keys.SOUND_ENABLED] = data.soundEnabled
+            p[Keys.PROXIMITY_DEFAULT] = data.proximityDefaultEnabled
+            p[Keys.REMINDER_ENABLED] = data.reminderEnabled
+            p[Keys.REMINDER_HOUR] = data.reminderHour
+            p[Keys.REMINDER_MINUTE] = data.reminderMinute
+            p[Keys.LAST_DAILY_EPOCH] = data.lastDailyChallengeCompletedEpoch
+            p[Keys.IN_PROGRESS_SESSION] = ""
+        }
+    }
+
+    suspend fun resetAll() {
+        context.dataStore.edit { it.clear() }
+    }
+}

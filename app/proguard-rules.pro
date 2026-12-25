@@ -1,0 +1,4 @@
+-keepattributes *Annotation*
+-keep class com.repforge.app.data.backup.** { *; }
+-keep class com.repforge.app.domain.model.** { *; }
+-keep class com.google.gson.** { *; }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rf_bg_white">#FFFFFF</color>
+    <color name="rf_surface_soft">#F4F4F4</color>
+    <color name="rf_black">#000000</color>
+    <color name="rf_gray_text">#666666</color>
+</resources>

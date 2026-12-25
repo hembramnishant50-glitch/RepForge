@@ -1,0 +1,244 @@
+package com.repforge.app.ui.navigation
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Adjust
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.repforge.app.ui.screens.ChallengesScreen
+import com.repforge.app.ui.screens.MyPlanScreen
+import com.repforge.app.ui.screens.OnboardingScreen
+import com.repforge.app.ui.screens.PracticeScreen
+import com.repforge.app.ui.screens.ProfileScreen
+import com.repforge.app.ui.screens.SplashScreen
+import com.repforge.app.ui.screens.WorkoutScreen
+import com.repforge.app.ui.state.MainUiState
+import com.repforge.app.ui.state.RepForgeViewModel
+import com.repforge.app.ui.theme.PureBlack
+import com.repforge.app.ui.theme.PureWhite
+import com.repforge.app.ui.theme.RepForgeTheme
+import com.repforge.app.ui.theme.TextGray
+
+private object Routes {
+    const val MY_PLAN = "my_plan"
+    const val CHALLENGES = "challenges"
+    const val PRACTICE = "practice"
+    const val PROFILE = "profile"
+}
+
+@Composable
+fun RepForgeAppRoot(viewModel: RepForgeViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val activeWorkout by viewModel.activeWorkout.collectAsStateWithLifecycle()
+    val restoreToResume by viewModel.restoreToResume.collectAsStateWithLifecycle()
+    val lastSummary by viewModel.lastSummary.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+
+    var splashDone by remember { mutableStateOf(false) }
+
+    RepForgeTheme {
+        Crossfade(
+            targetState = Triple(splashDone, state.isLoaded, state.prefs.onboardingCompleted),
+            label = "root"
+        ) { (finishedSplash, loaded, onboarded) ->
+            when {
+                !finishedSplash || !loaded -> SplashScreen(onFinished = { splashDone = true })
+                !onboarded -> OnboardingScreen(onComplete = { viewModel.completeOnboarding(it) })
+                activeWorkout != null -> {
+                    val plan = activeWorkout!!
+                    WorkoutScreen(
+                        plan = plan,
+                        restored = restoreToResume,
+                        summary = lastSummary,
+                        hapticsEnabled = state.prefs.hapticsEnabled,
+                        soundEnabled = state.prefs.soundEnabled,
+                        proximityDefaultEnabled = state.prefs.proximityDefaultEnabled,
+                        feedbackHelper = viewModel.feedbackHelper,
+                        onPersistProgress = { viewModel.persistInProgress(it) },
+                        onFinishWorkout = { start, dur, sets -> viewModel.commitFinishedWorkout(plan, start, dur, sets) },
+                        onExit = { viewModel.clearActiveWorkout() }
+                    )
+                }
+                else -> MainMonoShell(state, statusMessage, viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainMonoShell(
+    state: MainUiState,
+    statusMessage: String?,
+    viewModel: RepForgeViewModel
+) {
+    val navController = rememberNavController()
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentRoute = backStack?.destination?.route ?: Routes.MY_PLAN
+
+    fun go(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .background(PureWhite)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            NavHost(navController = navController, startDestination = Routes.MY_PLAN) {
+                composable(Routes.MY_PLAN) {
+                    MyPlanScreen(
+                        state = state,
+                        statusMessage = statusMessage,
+                        onStartDay = { viewModel.startRoadTo100Day(it) },
+                        onResumeRestored = { viewModel.resumeRestoredSession() },
+                        onDiscardRestored = { viewModel.discardRestoredSession() },
+                        onOpenProfile = { go(Routes.PROFILE) },
+                        onAdjustPlan = { viewModel.adjustPlan(it) },
+                        onResetPath = { viewModel.resetPath() },
+                        onClearStatus = { viewModel.clearStatusMessage() }
+                    )
+                }
+                composable(Routes.CHALLENGES) {
+                    ChallengesScreen(
+                        state = state,
+                        onStartDaily = { viewModel.startDailyChallenge() },
+                        onStartWeeklyRoute = { viewModel.startWeeklyRouteSet() },
+                        onStart30Day = { viewModel.start30DayChallenge(it) },
+                        onStartGhost = { viewModel.startGhostMode() },
+                        onStartMaxTest = { viewModel.startMaxTestNow() },
+                        onOpenProfile = { go(Routes.PROFILE) }
+                    )
+                }
+                composable(Routes.PRACTICE) {
+                    PracticeScreen(
+                        state = state,
+                        onStartWorkout = {
+                            state.currentPlanDay?.let { viewModel.startRoadTo100Day(it) }
+                                ?: viewModel.startQuickPushUps()
+                        },
+                        onOpenProfile = { go(Routes.PROFILE) }
+                    )
+                }
+                composable(Routes.PROFILE) {
+                    ProfileScreen(
+                        state = state,
+                        statusMessage = statusMessage,
+                        onDisplayNameChange = { viewModel.setDisplayName(it) },
+                        onHapticsChange = { viewModel.setHaptics(it) },
+                        onSoundChange = { viewModel.setSound(it) },
+                        onProximityChange = { viewModel.setProximityDefault(it) },
+                        onReminderChange = { en, h, m -> viewModel.setReminder(en, h, m) },
+                        onDailyGoalChange = { viewModel.setDailyRepGoal(it) },
+                        onSendTestNotification = { viewModel.sendTestNotification() },
+                        onExportJson = { viewModel.exportBackupJson() },
+                        onImportJson = { viewModel.importBackupJson(it) },
+                        onResetAll = { viewModel.resetAllData() },
+                        onClearStatus = { viewModel.clearStatusMessage() }
+                    )
+                }
+            }
+        }
+
+        // Exact reference bottom nav bar: MY PLAN | CHALLENGES | [+] | PRACTICE | PROFILE
+        HorizontalDivider(thickness = 1.dp, color = PureBlack)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .background(PureWhite),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            MonoNavTab("MY PLAN", Icons.AutoMirrored.Rounded.Assignment, currentRoute == Routes.MY_PLAN, Modifier.weight(1f)) { go(Routes.MY_PLAN) }
+            MonoNavTab("CHALLENGES", Icons.Rounded.EmojiEvents, currentRoute == Routes.CHALLENGES, Modifier.weight(1f)) { go(Routes.CHALLENGES) }
+
+            // Solid black sharp square + button (center)
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(PureBlack)
+                    .clickable {
+                        if (state.restoredSession != null) viewModel.resumeRestoredSession()
+                        else viewModel.startQuickPushUps()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = "Quick Push-Ups", tint = PureWhite, modifier = Modifier.size(28.dp))
+            }
+
+            MonoNavTab("PRACTICE", Icons.Rounded.Adjust, currentRoute == Routes.PRACTICE, Modifier.weight(1f)) { go(Routes.PRACTICE) }
+            MonoNavTab("PROFILE", Icons.Rounded.Person, currentRoute == Routes.PROFILE, Modifier.weight(1f)) { go(Routes.PROFILE) }
+        }
+    }
+}
+
+@Composable
+private fun MonoNavTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val tint = if (selected) PureBlack else TextGray
+    Column(
+        modifier = modifier
+            .height(62.dp)
+            .clickable(onClick = onClick)
+            .padding(top = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            fontSize = 8.5.sp,
+            fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+            color = tint,
+            maxLines = 1
+        )
+    }
+}

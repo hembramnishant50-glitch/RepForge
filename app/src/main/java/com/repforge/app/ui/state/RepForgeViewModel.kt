@@ -1,0 +1,406 @@
+package com.repforge.app.ui.state
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.repforge.app.RepForgeApp
+import com.repforge.app.data.local.PersonalRecordEntity
+import com.repforge.app.data.local.WorkoutSessionEntity
+import com.repforge.app.data.local.WorkoutSetEntity
+import com.repforge.app.data.prefs.UserPrefsData
+import com.repforge.app.domain.engine.RoadPlanDay
+import com.repforge.app.domain.engine.XpEngine
+import com.repforge.app.domain.model.ActiveWorkoutPlan
+import com.repforge.app.domain.model.BadgeId
+import com.repforge.app.domain.model.ChallengeCatalog
+import com.repforge.app.domain.model.CompletedSetSnapshot
+import com.repforge.app.domain.model.DailyChallengeSpec
+import com.repforge.app.domain.model.ExerciseCatalog
+import com.repforge.app.domain.model.InProgressSession
+import com.repforge.app.domain.model.OnboardingAssessment
+import com.repforge.app.domain.model.PlannedSet
+import com.repforge.app.domain.model.ProgressSnapshot
+import com.repforge.app.domain.model.StreakResult
+import com.repforge.app.domain.model.WeeklyRouteSpec
+import com.repforge.app.domain.model.WorkoutMode
+import com.repforge.app.domain.model.WorkoutSummary
+import com.repforge.app.reminders.NotificationHelper
+import com.repforge.app.reminders.ReminderScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+data class MainUiState(
+    val isLoaded: Boolean = false,
+    val prefs: UserPrefsData = UserPrefsData(),
+    val userLevel: Int = 1,
+    val rankTitle: String = "ROOKIE",
+    val levelBandCurrent: Int = 0,
+    val levelBandTotal: Int = 250,
+    val levelProgress: Float = 0f,
+    val xpToNextLevel: Int = 250,
+    val todayReps: Int = 0,
+    val sessions: List<WorkoutSessionEntity> = emptyList(),
+    val allSets: List<WorkoutSetEntity> = emptyList(),
+    val records: Map<String, PersonalRecordEntity> = emptyMap(),
+    val bestSingleSet: Int = 0,
+    val planDays: List<RoadPlanDay> = emptyList(),
+    val currentPlanDay: RoadPlanDay? = null,
+    val completed30DaySet: Set<Int> = emptySet(),
+    val unlockedBadges: Set<BadgeId> = emptySet(),
+    val streak: StreakResult = StreakResult(0, 0, 1, 0, false),
+    val progress: ProgressSnapshot = ProgressSnapshot(),
+    val dailyChallenge: DailyChallengeSpec = ChallengeCatalog.dailyPushUpChallenge(LocalDate.now(), 10),
+    val dailyChallengeDoneToday: Boolean = false,
+    val weeklyRoute: WeeklyRouteSpec = ChallengeCatalog.weeklyRouteSpec(10, 0),
+    val restoredSession: InProgressSession? = null
+)
+
+class RepForgeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as RepForgeApp
+    val repository = app.container.repository
+    val feedbackHelper = app.container.feedbackHelper
+
+    private val _activeWorkout = MutableStateFlow<ActiveWorkoutPlan?>(null)
+    val activeWorkout: StateFlow<ActiveWorkoutPlan?> = _activeWorkout
+
+    private val _restoreToResume = MutableStateFlow<InProgressSession?>(null)
+    val restoreToResume: StateFlow<InProgressSession?> = _restoreToResume
+
+    private val _lastSummary = MutableStateFlow<WorkoutSummary?>(null)
+    val lastSummary: StateFlow<WorkoutSummary?> = _lastSummary
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage
+
+    val uiState: StateFlow<MainUiState> = combine(
+        repository.prefsFlow,
+        repository.sessionsFlow,
+        repository.setsFlow,
+        repository.recordsFlow,
+        combine(
+            repository.planDaysFlow,
+            repository.challengeProgressFlow,
+            repository.unlockedBadgesFlow
+        ) { plan, challenge, badges -> Triple(plan, challenge, badges) }
+    ) { prefs, sessions, sets, records, extra ->
+        val (planDays, challengeRows, badges) = extra
+        val today = LocalDate.now()
+        val todayEpoch = today.toEpochDay()
+        val level = XpEngine.levelFromXp(prefs.totalXp)
+        val (progress, streak) = repository.buildAnalytics(
+            sessions = sessions,
+            sets = sets,
+            daysPerWeek = prefs.daysPerWeek,
+            freezeTokens = prefs.freezeTokens
+        )
+        val todayReps = sessions.filter { it.dateEpochDay == todayEpoch }.sumOf { it.totalReps }
+        val currentDay = planDays.firstOrNull { it.dayNumber == prefs.currentPlanDayNumber }
+            ?: planDays.firstOrNull { !it.isCompleted }
+            ?: planDays.lastOrNull()
+        val recordsMap = records.associateBy { it.exerciseId }
+        val bestSet = recordsMap.values.maxOfOrNull { it.bestSingleSet } ?: prefs.maxPushUps
+        val completed30 = challengeRows
+            .filter { it.challengeId == ChallengeCatalog.CHALLENGE_30_DAY_ID }
+            .map { it.dayNumber }
+            .toSet()
+
+        MainUiState(
+            isLoaded = true,
+            prefs = prefs,
+            userLevel = level,
+            rankTitle = XpEngine.rankTitle(level),
+            levelBandCurrent = XpEngine.levelBandCurrent(prefs.totalXp),
+            levelBandTotal = XpEngine.levelBandTotal(prefs.totalXp),
+            levelProgress = XpEngine.levelProgressFraction(prefs.totalXp),
+            xpToNextLevel = XpEngine.xpToNextLevel(prefs.totalXp),
+            todayReps = todayReps,
+            sessions = sessions,
+            allSets = sets,
+            records = recordsMap,
+            bestSingleSet = bestSet,
+            planDays = planDays,
+            currentPlanDay = currentDay,
+            completed30DaySet = completed30,
+            unlockedBadges = badges,
+            streak = streak,
+            progress = progress,
+            dailyChallenge = ChallengeCatalog.dailyPushUpChallenge(today, prefs.maxPushUps),
+            dailyChallengeDoneToday = prefs.lastDailyChallengeCompletedEpoch == todayEpoch,
+            weeklyRoute = ChallengeCatalog.weeklyRouteSpec(prefs.maxPushUps, progress.thisWeekReps),
+            restoredSession = repository.parseInProgressSession(prefs.inProgressSessionJson)
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = MainUiState()
+    )
+
+    fun completeOnboarding(assessment: OnboardingAssessment) {
+        viewModelScope.launch {
+            repository.completeOnboarding(assessment)
+            ReminderScheduler.scheduleDaily(
+                app,
+                assessment.reminderEnabled,
+                assessment.reminderHour,
+                assessment.reminderMinute
+            )
+        }
+    }
+
+    fun startRoadTo100Day(day: RoadPlanDay) {
+        val plan = if (day.isRestDay) {
+            ActiveWorkoutPlan(
+                title = "RECOVERY PUSH-UPS",
+                subtitle = "Light movement on your rest day",
+                mode = WorkoutMode.QUICK_PUSHUP,
+                sets = listOf(PlannedSet(day.primaryExerciseId, 10, 45))
+            )
+        } else {
+            ActiveWorkoutPlan(
+                title = if (day.isMaxTest) "DAY ${day.dayNumber} MAX TEST" else "DAY ${day.dayNumber} TRAINING",
+                subtitle = "${day.totalTarget} target push-ups",
+                mode = if (day.isMaxTest) WorkoutMode.MAX_TEST else WorkoutMode.ROAD_TO_100,
+                planDayNumber = day.dayNumber,
+                isMaxTest = day.isMaxTest,
+                sets = day.toPlannedSets()
+            )
+        }
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = plan
+    }
+
+    fun startQuickPushUps(target: Int = 0) {
+        val safeTarget = if (target > 0) target else uiState.value.prefs.maxPushUps.coerceAtLeast(10)
+        val plan = ActiveWorkoutPlan(
+            title = "QUICK PUSH-UPS",
+            subtitle = "Single open set • Target $safeTarget reps",
+            mode = WorkoutMode.QUICK_PUSHUP,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, safeTarget, 45))
+        )
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = plan
+    }
+
+    fun startDailyChallenge() {
+        val daily = uiState.value.dailyChallenge
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "DAILY: ${daily.title.uppercase()}",
+            subtitle = "+${daily.bonusXp} XP BONUS",
+            mode = WorkoutMode.DAILY_CHALLENGE,
+            sets = daily.sets
+        )
+    }
+
+    fun startWeeklyRouteSet() {
+        val route = uiState.value.weeklyRoute
+        val remaining = (route.targetReps - route.achievedReps).coerceAtLeast(10)
+        val perSet = (uiState.value.prefs.maxPushUps * 0.7f).toInt().coerceIn(8, remaining)
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "WEEKLY ROUTE SET",
+            subtitle = "${route.achievedReps}/${route.targetReps} reps this week",
+            mode = WorkoutMode.WEEKLY_ROUTE,
+            sets = listOf(
+                PlannedSet(ExerciseCatalog.STANDARD_ID, perSet, 50),
+                PlannedSet(ExerciseCatalog.STANDARD_ID, perSet, 50)
+            )
+        )
+    }
+
+    fun start30DayChallenge(dayNumber: Int) {
+        val target = ChallengeCatalog.targetFor30Day(dayNumber, uiState.value.prefs.maxPushUps)
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "30-DAY • DAY $dayNumber",
+            subtitle = "Target: $target push-ups",
+            mode = WorkoutMode.CHALLENGE_30_DAY,
+            challengeId = ChallengeCatalog.CHALLENGE_30_DAY_ID,
+            challengeDayNumber = dayNumber,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, target, 45))
+        )
+    }
+
+    fun startGhostMode() {
+        val rec = uiState.value.records[ExerciseCatalog.STANDARD_ID]
+        val ghostTarget = rec?.bestSingleSet?.takeIf { it > 0 } ?: uiState.value.prefs.maxPushUps.coerceAtLeast(10)
+        val ghostSeconds = rec?.bestDurationForMaxSetSeconds?.takeIf { it > 5 } ?: 45
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "GHOST MODE",
+            subtitle = "Beat $ghostTarget reps in ${ghostSeconds}s",
+            mode = WorkoutMode.GHOST_MODE,
+            ghostTargetReps = ghostTarget,
+            ghostTargetSeconds = ghostSeconds,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, ghostTarget + 1, 60))
+        )
+    }
+
+    fun startMaxTestNow() {
+        val goal = uiState.value.bestSingleSet + 2
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = "MAX TEST",
+            subtitle = "One clean set to failure — beat $goal reps",
+            mode = WorkoutMode.MAX_TEST,
+            isMaxTest = true,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, goal, 90))
+        )
+    }
+
+    fun resumeRestoredSession() {
+        val restored = uiState.value.restoredSession ?: return
+        _restoreToResume.value = restored
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = restored.planTitle,
+            subtitle = restored.planSubtitle,
+            mode = restored.mode,
+            planDayNumber = restored.planDayNumber,
+            challengeId = restored.challengeId,
+            challengeDayNumber = restored.challengeDayNumber,
+            isMaxTest = restored.isMaxTest,
+            ghostTargetReps = restored.ghostTargetReps,
+            ghostTargetSeconds = restored.ghostTargetSeconds,
+            sets = restored.sets
+        )
+    }
+
+    fun discardRestoredSession() {
+        viewModelScope.launch {
+            repository.saveInProgressSession(null)
+            _restoreToResume.value = null
+        }
+    }
+
+    fun persistInProgress(session: InProgressSession?) {
+        viewModelScope.launch { repository.saveInProgressSession(session) }
+    }
+
+    fun commitFinishedWorkout(
+        plan: ActiveWorkoutPlan,
+        startedAtMillis: Long,
+        durationSeconds: Int,
+        completedSets: List<CompletedSetSnapshot>
+    ) {
+        viewModelScope.launch {
+            val summary = repository.finishWorkout(
+                title = plan.title,
+                mode = plan.mode,
+                startedAtMillis = startedAtMillis,
+                durationSeconds = durationSeconds,
+                completedSets = completedSets,
+                planDayNumber = plan.planDayNumber,
+                challengeId = plan.challengeId,
+                challengeDayNumber = plan.challengeDayNumber,
+                isMaxTest = plan.isMaxTest,
+                ghostTargetReps = plan.ghostTargetReps
+            )
+            _lastSummary.value = summary
+            val p = uiState.value.prefs
+            if (summary.newRecords.isNotEmpty() || summary.leveledUp) {
+                feedbackHelper.celebration(p.hapticsEnabled, p.soundEnabled)
+            } else {
+                feedbackHelper.setComplete(p.hapticsEnabled, p.soundEnabled)
+            }
+        }
+    }
+
+    fun clearActiveWorkout() {
+        _activeWorkout.value = null
+        _restoreToResume.value = null
+        _lastSummary.value = null
+    }
+
+    fun adjustPlan(action: String) {
+        viewModelScope.launch {
+            _statusMessage.value = repository.adjustPlanDifficulty(action)
+        }
+    }
+
+    fun resetPath() {
+        viewModelScope.launch {
+            repository.resetPath()
+            _statusMessage.value = "Plan path reset to Day 1."
+        }
+    }
+
+    fun setDisplayName(name: String) {
+        viewModelScope.launch { repository.setDisplayName(name) }
+    }
+
+    fun setHaptics(enabled: Boolean) {
+        viewModelScope.launch { repository.setHapticsEnabled(enabled) }
+    }
+
+    fun setSound(enabled: Boolean) {
+        viewModelScope.launch { repository.setSoundEnabled(enabled) }
+    }
+
+    fun setProximityDefault(enabled: Boolean) {
+        viewModelScope.launch { repository.setProximityDefault(enabled) }
+    }
+
+    fun setReminder(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            repository.setReminder(enabled, hour, minute)
+            ReminderScheduler.scheduleDaily(app, enabled, hour, minute)
+            _statusMessage.value = if (enabled) "Reminder set for %02d:%02d daily.".format(hour, minute)
+            else "Reminder turned off."
+        }
+    }
+
+    fun setDailyRepGoal(goal: Int) {
+        viewModelScope.launch { repository.setDailyRepGoal(goal) }
+    }
+
+    fun sendTestNotification() {
+        NotificationHelper.showReminderNotification(
+            app,
+            title = "REPFORGE REMINDER",
+            body = "Time to hit your daily push-ups. Keep your streak alive."
+        )
+        _statusMessage.value = "Test reminder sent."
+    }
+
+    suspend fun exportBackupJson(): String = repository.exportBackupJson()
+
+    fun importBackupJson(json: String) {
+        viewModelScope.launch {
+            val res = repository.importBackupJson(json)
+            _statusMessage.value = res.fold(
+                onSuccess = { it },
+                onFailure = { "Import failed: ${it.message ?: "invalid file"}" }
+            )
+        }
+    }
+
+    fun resetAllData() {
+        viewModelScope.launch {
+            repository.resetAllData()
+            ReminderScheduler.scheduleDaily(app, false, 19, 0)
+        }
+    }
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        feedbackHelper.release()
+    }
+}

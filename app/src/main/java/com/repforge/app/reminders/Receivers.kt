@@ -1,0 +1,55 @@
+package com.repforge.app.reminders
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.repforge.app.RepForgeApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val app = context.applicationContext as RepForgeApp
+                val prefs = app.container.repository.getPrefsOnce()
+                if (prefs.reminderEnabled && prefs.onboardingCompleted) {
+                    NotificationHelper.showReminderNotification(context)
+                    // Reschedule for tomorrow at the exact same local time
+                    ReminderScheduler.scheduleDaily(
+                        context = context,
+                        enabled = true,
+                        hour = prefs.reminderHour,
+                        minute = prefs.reminderMinute
+                    )
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val app = context.applicationContext as RepForgeApp
+                val prefs = app.container.repository.getPrefsOnce()
+                if (prefs.onboardingCompleted && prefs.reminderEnabled) {
+                    ReminderScheduler.scheduleDaily(
+                        context = context,
+                        enabled = true,
+                        hour = prefs.reminderHour,
+                        minute = prefs.reminderMinute
+                    )
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}
