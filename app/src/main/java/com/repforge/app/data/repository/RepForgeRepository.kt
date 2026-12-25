@@ -155,6 +155,24 @@ class RepForgeRepository(
         val currentPrefs = prefs.getOnce()
 
         val totalReps = completedSets.sumOf { it.completed }
+        if (totalReps <= 0) {
+            prefs.saveInProgressSession(null)
+            return WorkoutSummary(
+                sessionId = 0L,
+                title = title,
+                mode = mode,
+                totalReps = 0,
+                durationSeconds = durationSeconds,
+                xpEarned = 0,
+                newLevel = XpEngine.levelFromXp(currentPrefs.totalXp),
+                leveledUp = false,
+                newRecords = emptyList(),
+                newlyUnlockedBadges = emptyList(),
+                streakAfter = 0,
+                adaptationOutcome = AdaptationOutcome.NONE,
+                adaptationNote = "No reps logged — session not saved."
+            )
+        }
         val ghostWon = if (mode == WorkoutMode.GHOST_MODE && ghostTargetReps > 0) {
             totalReps > ghostTargetReps
         } else null
@@ -217,6 +235,8 @@ class RepForgeRepository(
                 updatedMaxPushUps = totalReps
             }
             updatedPlanEntities.addAll(eval.updatedDays.map { RoadPlanDayEntity.fromDomain(it) })
+        } else if (mode == WorkoutMode.MAX_TEST && totalReps > 0) {
+            updatedMaxPushUps = maxOf(currentPrefs.maxPushUps, totalReps)
         }
 
         val xpEarned = XpEngine.calculateSessionXp(
@@ -279,7 +299,7 @@ class RepForgeRepository(
             workoutEpochDays = allSessions.map { it.dateEpochDay }.toSet(),
             todayEpochDay = epochDay,
             trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(currentPrefs.daysPerWeek),
-            startingFreezeTokens = currentPrefs.freezeTokens
+            startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
         )
 
         val earnedBadges = XpEngine.evaluateUnlockedBadges(
@@ -398,7 +418,7 @@ class RepForgeRepository(
             workoutEpochDays = sessions.map { it.dateEpochDay }.toSet(),
             todayEpochDay = today.toEpochDay(),
             trainingDaysOfWeek = PlanProgressionEngine.trainingDaySlots(daysPerWeek),
-            startingFreezeTokens = freezeTokens
+            startingFreezeTokens = StreakEngine.INITIAL_FREEZE_TOKENS
         )
         AnalyticsEngine.buildProgressSnapshot(
             sessions = sessions.map {

@@ -32,6 +32,7 @@ object BackupSerializer {
 
     fun encode(backup: RepForgeBackup): String = gson.toJson(backup)
 
+    @Suppress("SENSELESS_COMPARISON")
     fun decode(json: String): Result<RepForgeBackup> = runCatching {
         require(json.isNotBlank()) { "Backup file is empty." }
         val parsed = gson.fromJson(json, RepForgeBackup::class.java)
@@ -40,6 +41,11 @@ object BackupSerializer {
         require(parsed.schemaVersion in 1..RepForgeBackup.CURRENT_SCHEMA_VERSION) {
             "Unsupported backup schema version: ${parsed.schemaVersion}"
         }
+        require(parsed.preferences != null) { "Backup is missing preferences data." }
+        require(parsed.sessions != null && parsed.sets != null &&
+            parsed.personalRecords != null && parsed.roadPlanDays != null &&
+            parsed.challengeProgress != null && parsed.unlockedBadges != null
+        ) { "Backup is missing one or more required data sections." }
         parsed
     }
 }

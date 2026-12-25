@@ -92,6 +92,7 @@ fun ProfileScreen(
     onExportJson: suspend () -> String,
     onImportJson: (String) -> Unit,
     onResetAll: () -> Unit,
+    onStatusMessage: (String) -> Unit,
     onClearStatus: () -> Unit
 ) {
     val context = LocalContext.current
@@ -103,32 +104,57 @@ fun ProfileScreen(
     var showReminderDialog by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
 
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        onReminderChange(true, state.prefs.reminderHour, state.prefs.reminderMinute)
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            onReminderChange(true, state.prefs.reminderHour, state.prefs.reminderMinute)
+        } else {
+            onReminderChange(false, state.prefs.reminderHour, state.prefs.reminderMinute)
+            onStatusMessage("Notification permission denied. Enable notifications in Android Settings.")
+        }
     }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             scope.launch {
-                val json = onExportJson()
-                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                val res = runCatching {
+                    val json = onExportJson()
+                    val out = context.contentResolver.openOutputStream(uri)
+                        ?: error("Could not open file for writing.")
+                    out.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                }
+                res.fold(
+                    onSuccess = { onStatusMessage("Backup exported successfully.") },
+                    onFailure = { onStatusMessage("Export failed: ${it.message ?: "unknown error"}") }
+                )
             }
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            val txt = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
-            if (!txt.isNullOrBlank()) pendingImportJson = txt
+            val res = runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("Could not read selected file.")
+            }
+            res.fold(
+                onSuccess = { text ->
+                    if (text.isBlank()) onStatusMessage("Selected backup file is empty.")
+                    else pendingImportJson = text
+                },
+                onFailure = { onStatusMessage("Could not open file: ${it.message ?: "unknown error"}") }
+            )
         }
     }
 
     val issuesUrl = "https://github.com/hembramnishant50-glitch/RepForge/issues"
 
     fun openExternalUrl(url: String) {
-        runCatching {
+        val opened = runCatching {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+        }
+        if (opened.isFailure) {
+            onStatusMessage("No browser available. Visit: $url")
         }
     }
 

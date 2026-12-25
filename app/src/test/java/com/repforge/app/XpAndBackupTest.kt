@@ -93,6 +93,7 @@ class XpAndBackupTest {
         assertEquals(45, decoded.getOrThrow().sessions.first().totalReps)
         assertEquals("Nishant", decoded.getOrThrow().preferences.displayName)
         assertTrue(BackupSerializer.decode("{\"app\":\"Other\"}").isFailure)
+        assertTrue(BackupSerializer.decode("{\"app\":\"RepForge\",\"schemaVersion\":1}").isFailure)
         assertTrue(BackupSerializer.decode("").isFailure)
     }
 }

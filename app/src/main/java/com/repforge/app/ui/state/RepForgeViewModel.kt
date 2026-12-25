@@ -401,6 +401,10 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun showStatus(message: String) {
+        _statusMessage.value = message
+    }
+
     fun clearStatusMessage() {
         _statusMessage.value = null
     }

@@ -174,6 +174,7 @@ private fun MainMonoShell(
                         onExportJson = { viewModel.exportBackupJson() },
                         onImportJson = { viewModel.importBackupJson(it) },
                         onResetAll = { viewModel.resetAllData() },
+                        onStatusMessage = { viewModel.showStatus(it) },
                         onClearStatus = { viewModel.clearStatusMessage() }
                     )
                 }
