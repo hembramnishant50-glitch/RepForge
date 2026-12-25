@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -106,6 +107,7 @@ fun ProfileScreen(
     onExportJson: suspend () -> String,
     onExportCsv: suspend () -> String,
     onImportJson: (String) -> Unit,
+    onOpenWidgets: () -> Unit,
     onResetAll: () -> Unit,
     onStatusMessage: (String) -> Unit,
     onClearStatus: () -> Unit
@@ -347,6 +349,13 @@ fun ProfileScreen(
                         label = "Badges unlocked",
                         value = "${state.unlockedBadges.size} / ${BadgeId.entries.size}",
                         onClick = { showBadgesDialog = true }
+                    )
+                    MonoDivider()
+                    SettingsRow(
+                        icon = Icons.Rounded.Widgets,
+                        label = "Home screen widgets",
+                        value = "6 styles",
+                        onClick = onOpenWidgets
                     )
                     MonoDivider()
                     SettingsRow(

@@ -47,6 +47,7 @@ import com.repforge.app.ui.screens.OnboardingScreen
 import com.repforge.app.ui.screens.PracticeScreen
 import com.repforge.app.ui.screens.ProfileScreen
 import com.repforge.app.ui.screens.SplashScreen
+import com.repforge.app.ui.screens.WidgetsScreen
 import com.repforge.app.ui.screens.WorkoutScreen
 import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.state.RepForgeViewModel
@@ -60,6 +61,7 @@ private object Routes {
     const val CHALLENGES = "challenges"
     const val PRACTICE = "practice"
     const val PROFILE = "profile"
+    const val WIDGETS = "widgets"
 }
 
 @Composable
@@ -192,7 +194,17 @@ private fun MainMonoShell(
                         onExportJson = { viewModel.exportBackupJson() },
                         onExportCsv = { viewModel.exportCsv() },
                         onImportJson = { viewModel.importBackupJson(it) },
+                        onOpenWidgets = { navController.navigate(Routes.WIDGETS) },
                         onResetAll = { viewModel.resetAllData() },
+                        onStatusMessage = { viewModel.showStatus(it) },
+                        onClearStatus = { viewModel.clearStatusMessage() }
+                    )
+                }
+                composable(Routes.WIDGETS) {
+                    WidgetsScreen(
+                        state = state,
+                        statusMessage = statusMessage,
+                        onBack = { navController.popBackStack() },
                         onStatusMessage = { viewModel.showStatus(it) },
                         onClearStatus = { viewModel.clearStatusMessage() }
                     )

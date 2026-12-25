@@ -81,5 +81,57 @@
                 android:resource="@xml/repforge_widget_compact_info" />
         </receiver>
 
+        <!-- Home Screen Daily Goal Ring Widget (2x2) -->
+        <receiver
+            android:name=".widget.RepForgeRingWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_ring_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/repforge_widget_ring_info" />
+        </receiver>
+
+        <!-- Home Screen Minimal Dark Streak Widget (2x2) -->
+        <receiver
+            android:name=".widget.RepForgeDarkStreakWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_dark_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/repforge_widget_dark_info" />
+        </receiver>
+
+        <!-- Home Screen Weekly Pulse Widget (4x2) -->
+        <receiver
+            android:name=".widget.RepForgeWeeklyWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_weekly_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/repforge_widget_weekly_info" />
+        </receiver>
+
+        <!-- Home Screen Today's Plan Bar Widget (4x1) -->
+        <receiver
+            android:name=".widget.RepForgeTodayPlanWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_plan_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/repforge_widget_plan_info" />
+        </receiver>
+
     </application>
 </manifest>
