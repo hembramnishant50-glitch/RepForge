@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.repforge.app.BuildConfig
 import com.repforge.app.domain.model.BadgeId
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.MonoTopBar
@@ -360,7 +361,7 @@ fun ProfileScreen(
 
             item {
                 Text(
-                    text = "RepForge 1.0 • Push-Up Challenge • Zero INTERNET Permission",
+                    text = "RepForge ${BuildConfig.VERSION_NAME.removeSuffix("-debug")} • Push-Up Challenge • Zero INTERNET Permission",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextGray,
                     textAlign = TextAlign.Center,
