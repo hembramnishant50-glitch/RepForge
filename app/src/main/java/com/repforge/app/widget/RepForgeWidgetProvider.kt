@@ -12,9 +12,12 @@ import android.widget.RemoteViews
 import com.repforge.app.MainActivity
 import com.repforge.app.R
 import com.repforge.app.RepForgeApp
+import com.repforge.app.domain.engine.AnalyticsSessionRow
 import com.repforge.app.domain.engine.PlanProgressionEngine
+import com.repforge.app.domain.engine.RecoveryEngine
 import com.repforge.app.domain.engine.StreakEngine
 import com.repforge.app.domain.engine.XpEngine
+import com.repforge.app.domain.model.ChallengeCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -26,6 +29,8 @@ import java.util.Locale
 data class WidgetStats(
     val streak: Int,
     val level: Int,
+    val rankTitle: String,
+    val lifetimeReps: Int,
     val todayReps: Int,
     val goal: Int,
     val pct: Int,
@@ -36,7 +41,11 @@ data class WidgetStats(
     val planIsRest: Boolean,
     val planIsMaxTest: Boolean,
     val planSetsLabel: String,
-    val planProgressFraction: Float
+    val planProgressFraction: Float,
+    val challenge30Done: Int,
+    val recoveryStatus: String,
+    val recoveryScore: Int,
+    val volumeLast48h: Int
 )
 
 class RepForgeWidgetProvider : AppWidgetProvider() {
@@ -64,9 +73,11 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val stats = readWidgetStats(context)
-                    val views = builder(stats)
-                    appWidgetIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+                    runCatching {
+                        val stats = readWidgetStats(context)
+                        val views = builder(stats)
+                        appWidgetIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+                    }
                 } finally {
                     pendingResult.finish()
                 }
@@ -75,25 +86,30 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
 
         fun refreshAll(context: Context) {
             CoroutineScope(Dispatchers.IO).launch {
-                val manager = AppWidgetManager.getInstance(context)
-                val providers = listOf(
-                    RepForgeWidgetProvider::class.java to { s: WidgetStats -> buildFullViews(context, s) },
-                    RepForgeCompactWidgetProvider::class.java to { s: WidgetStats -> buildCompactViews(context, s) },
-                    RepForgeRingWidgetProvider::class.java to { s: WidgetStats -> buildRingViews(context, s) },
-                    RepForgeDarkStreakWidgetProvider::class.java to { s: WidgetStats -> buildDarkViews(context, s) },
-                    RepForgeWeeklyWidgetProvider::class.java to { s: WidgetStats -> buildWeeklyViews(context, s) },
-                    RepForgeTodayPlanWidgetProvider::class.java to { s: WidgetStats -> buildPlanViews(context, s) },
-                    RepForgeQuickLogWidgetProvider::class.java to { s: WidgetStats -> buildQuickLogViews(context, s) }
-                )
-                val active = providers.mapNotNull { (cls, builder) ->
-                    val ids = manager.getAppWidgetIds(ComponentName(context, cls))
-                    if (ids.isEmpty()) null else ids to builder
-                }
-                if (active.isEmpty()) return@launch
-                val stats = readWidgetStats(context)
-                active.forEach { (ids, builder) ->
-                    val views = builder(stats)
-                    ids.forEach { manager.updateAppWidget(it, views) }
+                runCatching {
+                    val manager = AppWidgetManager.getInstance(context)
+                    val providers = listOf(
+                        RepForgeWidgetProvider::class.java to { s: WidgetStats -> buildFullViews(context, s) },
+                        RepForgeCompactWidgetProvider::class.java to { s: WidgetStats -> buildCompactViews(context, s) },
+                        RepForgeRingWidgetProvider::class.java to { s: WidgetStats -> buildRingViews(context, s) },
+                        RepForgeDarkStreakWidgetProvider::class.java to { s: WidgetStats -> buildDarkViews(context, s) },
+                        RepForgeWeeklyWidgetProvider::class.java to { s: WidgetStats -> buildWeeklyViews(context, s) },
+                        RepForgeTodayPlanWidgetProvider::class.java to { s: WidgetStats -> buildPlanViews(context, s) },
+                        RepForgeQuickLogWidgetProvider::class.java to { s: WidgetStats -> buildQuickLogViews(context, s) },
+                        RepForgePrWidgetProvider::class.java to { s: WidgetStats -> buildPrViews(context, s) },
+                        RepForgeChallenge30WidgetProvider::class.java to { s: WidgetStats -> buildChallenge30Views(context, s) },
+                        RepForgeRecoveryWidgetProvider::class.java to { s: WidgetStats -> buildRecoveryViews(context, s) }
+                    )
+                    val active = providers.mapNotNull { (cls, builder) ->
+                        val ids = manager.getAppWidgetIds(ComponentName(context, cls))
+                        if (ids.isEmpty()) null else ids to builder
+                    }
+                    if (active.isEmpty()) return@launch
+                    val stats = readWidgetStats(context)
+                    active.forEach { (ids, builder) ->
+                        val views = builder(stats)
+                        ids.forEach { manager.updateAppWidget(it, views) }
+                    }
                 }
             }
         }
@@ -118,6 +134,7 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
             val sessions = repo.sessionsFlow.first()
             val records = repo.recordsFlow.first()
             val planDays = repo.planDaysFlow.first()
+            val challengeRows = repo.challengeProgressFlow.first()
 
             val today = LocalDate.now()
             val todayEpoch = today.toEpochDay()
@@ -136,7 +153,21 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
             val goal = prefs.dailyRepGoal.coerceAtLeast(1)
             val pct = ((todayReps * 100f) / goal).toInt().coerceIn(0, 100)
             val level = XpEngine.levelFromXp(prefs.totalXp)
+            val rankTitle = XpEngine.rankTitle(level)
+            val lifetimeReps = sessions.sumOf { it.totalReps }
             val bestSet = records.maxOfOrNull { it.bestSingleSet } ?: prefs.maxPushUps
+            val challenge30Done = challengeRows
+                .filter { it.challengeId == ChallengeCatalog.CHALLENGE_30_DAY_ID }
+                .map { it.dayNumber }
+                .toSet()
+                .size
+            val recovery = RecoveryEngine.computeReadiness(
+                sessions = sessions.map {
+                    AnalyticsSessionRow(it.id, it.finishedAtMillis, it.dateEpochDay, it.totalReps, it.durationSeconds, it.mode)
+                },
+                todayEpochDay = todayEpoch,
+                dailyGoal = goal
+            )
 
             val weekDays = (6L downTo 0L).map { offset ->
                 val d = today.minusDays(offset)
@@ -165,6 +196,8 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
             return WidgetStats(
                 streak = streak,
                 level = level,
+                rankTitle = rankTitle,
+                lifetimeReps = lifetimeReps,
                 todayReps = todayReps,
                 goal = goal,
                 pct = pct,
@@ -175,7 +208,11 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
                 planIsRest = currentDay?.isRestDay == true,
                 planIsMaxTest = currentDay?.isMaxTest == true,
                 planSetsLabel = setsLabel,
-                planProgressFraction = planFrac.coerceIn(0f, 1f)
+                planProgressFraction = planFrac.coerceIn(0f, 1f),
+                challenge30Done = challenge30Done,
+                recoveryStatus = recovery.status,
+                recoveryScore = recovery.score,
+                volumeLast48h = recovery.volumeLast48h
             )
         }
 
@@ -301,6 +338,85 @@ class RepForgeWidgetProvider : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_ql_plus10, quickLogPendingIntent(context, 72, 10))
                 setTextViewText(R.id.widget_ql_today, stats.todayReps.toString())
             }
+        }
+
+        fun buildPrViews(context: Context, stats: WidgetStats): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_repforge_pr).apply {
+                setOnClickPendingIntent(R.id.widget_pr_root, launchPendingIntent(context, 80, null))
+                setOnClickPendingIntent(R.id.widget_pr_quick_btn, launchPendingIntent(context, 81, ACTION_QUICK_PUSHUP))
+                setTextViewText(R.id.widget_pr_best, stats.bestSet.toString())
+                setTextViewText(R.id.widget_pr_rank, "LV ${stats.level} • ${stats.rankTitle}")
+                setTextViewText(R.id.widget_pr_lifetime, String.format(Locale.US, "%,d LIFETIME REPS", stats.lifetimeReps))
+            }
+        }
+
+        fun buildChallenge30Views(context: Context, stats: WidgetStats): RemoteViews {
+            val frac = (stats.challenge30Done / 30f).coerceIn(0f, 1f)
+            val ringBitmap = WidgetGraphicRenderer.renderProgressRing(
+                context = context,
+                progress = frac,
+                primaryColor = Color.WHITE,
+                trackColor = Color.parseColor("#333333"),
+                sizeDp = 104f,
+                strokeDp = 7.5f
+            )
+            return RemoteViews(context.packageName, R.layout.widget_repforge_challenge30).apply {
+                setOnClickPendingIntent(R.id.widget_c30_root, launchPendingIntent(context, 90, null))
+                setImageViewBitmap(R.id.widget_c30_ring, ringBitmap)
+                setTextViewText(R.id.widget_c30_done, stats.challenge30Done.toString())
+                setTextViewText(
+                    R.id.widget_c30_caption,
+                    if (stats.challenge30Done >= 30) "CHALLENGE DONE" else "30-DAY RUN"
+                )
+            }
+        }
+
+        fun buildRecoveryViews(context: Context, stats: WidgetStats): RemoteViews {
+            val ringBitmap = WidgetGraphicRenderer.renderProgressRing(
+                context = context,
+                progress = (stats.recoveryScore / 100f).coerceIn(0f, 1f),
+                primaryColor = Color.BLACK,
+                trackColor = Color.parseColor("#E6E6E6"),
+                sizeDp = 44f,
+                strokeDp = 4f
+            )
+            return RemoteViews(context.packageName, R.layout.widget_repforge_recovery).apply {
+                setOnClickPendingIntent(R.id.widget_rec_root, launchPendingIntent(context, 100, null))
+                setOnClickPendingIntent(R.id.widget_rec_go_btn, launchPendingIntent(context, 101, ACTION_TODAYS_PLAN))
+                setImageViewBitmap(R.id.widget_rec_ring, ringBitmap)
+                setTextViewText(R.id.widget_rec_score, "${stats.recoveryScore}")
+                setTextViewText(R.id.widget_rec_status, "READY • ${stats.recoveryStatus}")
+                val hint = when (stats.recoveryStatus) {
+                    "FRESH" -> "TRAIN HARD"
+                    "MODERATE" -> "STRICT VOLUME"
+                    else -> "LIGHT RECOVERY"
+                }
+                setTextViewText(R.id.widget_rec_load, "${stats.volumeLast48h} REPS 48H • $hint")
+            }
+        }
+    }
+}
+
+class RepForgePrWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        with(RepForgeWidgetProvider) {
+            updateAsync(context, appWidgetManager, appWidgetIds) { buildPrViews(context, it) }
+        }
+    }
+}
+
+class RepForgeChallenge30WidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        with(RepForgeWidgetProvider) {
+            updateAsync(context, appWidgetManager, appWidgetIds) { buildChallenge30Views(context, it) }
+        }
+    }
+}
+
+class RepForgeRecoveryWidgetProvider : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        with(RepForgeWidgetProvider) {
+            updateAsync(context, appWidgetManager, appWidgetIds) { buildRecoveryViews(context, it) }
         }
     }
 }

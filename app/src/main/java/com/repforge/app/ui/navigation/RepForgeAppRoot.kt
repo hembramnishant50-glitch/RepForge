@@ -2,6 +2,7 @@ package com.repforge.app.ui.navigation
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -156,10 +157,10 @@ private fun MainMonoShell(
                         statusMessage = statusMessage,
                         onStartDay = { viewModel.startRoadTo100Day(it) },
                         onStartStreakRevival = { viewModel.startStreakRevival() },
+                        onStartVariationPractice = { viewModel.startFormVariationPractice(it, 10) },
                         onResumeRestored = { viewModel.resumeRestoredSession() },
                         onDiscardRestored = { viewModel.discardRestoredSession() },
                         onOpenProfile = { go(Routes.PROFILE) },
-                        onAdjustPlan = { viewModel.adjustPlan(it) },
                         onResetPath = { viewModel.resetPath() },
                         onClearStatus = { viewModel.clearStatusMessage() }
                     )
@@ -215,7 +216,6 @@ private fun MainMonoShell(
                         onWarmUpChange = { viewModel.setWarmUpEnabled(it) },
                         onWeeklyReportChange = { viewModel.setWeeklyReportEnabled(it) },
                         onSendTestWeeklyReport = { viewModel.sendTestWeeklyReport() },
-                        onBuyFreeze = { viewModel.buyFreezeWithXp() },
                         onProximityChange = { viewModel.setProximityDefault(it) },
                         onProximityCalibrate = { c, d -> viewModel.setProximityCalibration(c, d) },
                         onReminderChange = { en, h, m -> viewModel.setReminder(en, h, m) },
@@ -244,35 +244,44 @@ private fun MainMonoShell(
             }
         }
 
-        // Exact reference bottom nav bar: MY PLAN | CHALLENGES | [+] | PRACTICE | PROFILE
-        HorizontalDivider(thickness = 1.dp, color = PureBlack)
+        // Neo-Swiss bottom nav bar: FORGE | ARENA | [+] | PROGRESS | ATHLETE
+        HorizontalDivider(thickness = 2.dp, color = PureBlack)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp)
-                .background(PureWhite),
+                .height(66.dp)
+                .background(PureWhite)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            MonoNavTab("MY PLAN", Icons.AutoMirrored.Rounded.Assignment, currentRoute == Routes.MY_PLAN, Modifier.weight(1f)) { go(Routes.MY_PLAN) }
-            MonoNavTab("CHALLENGES", Icons.Rounded.EmojiEvents, currentRoute == Routes.CHALLENGES, Modifier.weight(1f)) { go(Routes.CHALLENGES) }
+            MonoNavTab("FORGE", Icons.AutoMirrored.Rounded.Assignment, currentRoute == Routes.MY_PLAN, Modifier.weight(1f)) { go(Routes.MY_PLAN) }
+            MonoNavTab("ARENA", Icons.Rounded.EmojiEvents, currentRoute == Routes.CHALLENGES, Modifier.weight(1f)) { go(Routes.CHALLENGES) }
 
-            // Solid black sharp square + button (center)
+            // Signature centered solid black sharp square + button
             Box(
                 modifier = Modifier
-                    .size(56.dp)
-                    .background(PureBlack)
-                    .clickable {
-                        if (state.restoredSession != null) viewModel.resumeRestoredSession()
-                        else viewModel.startQuickPushUps()
-                    },
+                    .weight(1f)
+                    .height(66.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Quick Push-Ups", tint = PureWhite, modifier = Modifier.size(28.dp))
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(PureBlack)
+                        .border(2.dp, PureBlack)
+                        .clickable {
+                            if (state.restoredSession != null) viewModel.resumeRestoredSession()
+                            else viewModel.startQuickPushUps()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Quick Push-Ups", tint = PureWhite, modifier = Modifier.size(26.dp))
+                }
             }
 
-            MonoNavTab("PRACTICE", Icons.Rounded.Adjust, currentRoute == Routes.PRACTICE, Modifier.weight(1f)) { go(Routes.PRACTICE) }
-            MonoNavTab("PROFILE", Icons.Rounded.Person, currentRoute == Routes.PROFILE, Modifier.weight(1f)) { go(Routes.PROFILE) }
+            MonoNavTab("PROGRESS", Icons.Rounded.Adjust, currentRoute == Routes.PRACTICE, Modifier.weight(1f)) { go(Routes.PRACTICE) }
+            MonoNavTab("ATHLETE", Icons.Rounded.Person, currentRoute == Routes.PROFILE, Modifier.weight(1f)) { go(Routes.PROFILE) }
         }
     }
 }
@@ -288,19 +297,19 @@ private fun MonoNavTab(
     val tint = if (selected) PureBlack else TextGray
     Column(
         modifier = modifier
-            .height(62.dp)
+            .height(66.dp)
             .clickable(onClick = onClick)
-            .padding(top = 6.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(modifier = Modifier.height(3.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
             fontSize = 8.5.sp,
-            fontWeight = if (selected) FontWeight.Black else FontWeight.SemiBold,
-            letterSpacing = 0.5.sp,
+            fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
+            letterSpacing = 0.8.sp,
             color = tint,
             maxLines = 1
         )

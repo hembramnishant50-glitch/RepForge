@@ -48,9 +48,12 @@ import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.theme.PureBlack
 import com.repforge.app.ui.theme.PureWhite
 import com.repforge.app.ui.theme.TextGray
+import com.repforge.app.widget.RepForgeChallenge30WidgetProvider
 import com.repforge.app.widget.RepForgeCompactWidgetProvider
 import com.repforge.app.widget.RepForgeDarkStreakWidgetProvider
+import com.repforge.app.widget.RepForgePrWidgetProvider
 import com.repforge.app.widget.RepForgeQuickLogWidgetProvider
+import com.repforge.app.widget.RepForgeRecoveryWidgetProvider
 import com.repforge.app.widget.RepForgeRingWidgetProvider
 import com.repforge.app.widget.RepForgeTodayPlanWidgetProvider
 import com.repforge.app.widget.RepForgeWeeklyWidgetProvider
@@ -144,7 +147,7 @@ fun WidgetsScreen(
             Text("WIDGETS", style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                "7 STYLES",
+                "10 STYLES",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextGray,
                 modifier = Modifier.padding(end = 12.dp)
@@ -589,6 +592,149 @@ fun WidgetsScreen(
                             modifier = Modifier.size(40.dp).clip(CircleShape).background(PureBlack),
                             contentAlignment = Alignment.Center
                         ) { Text("+10", fontSize = 11.sp, fontWeight = FontWeight.Black, color = PureWhite) }
+                    }
+                }
+            }
+
+            // 7. PR & Level (2x2 Light) + 30-Day Challenge Ring (2x2 Dark)
+            item {
+                val c30Done = state.completed30DaySet.size
+                val c30Frac = (c30Done / 30f).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    WidgetShowcaseColumn(
+                        title = "BEST PR & LEVEL",
+                        sizeLabel = "2×2 • LIGHT",
+                        modifier = Modifier.weight(1f),
+                        onAdd = { pinWidget(RepForgePrWidgetProvider::class.java, "Best PR & Level") }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(162.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(PureWhite)
+                                .padding(14.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text("BEST SET PR", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = SoftLabel, letterSpacing = 1.2.sp)
+                                Text("${state.bestSingleSet}", fontSize = 40.sp, fontWeight = FontWeight.Black, color = PureBlack, lineHeight = 42.sp)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("LV ${state.userLevel} • ${state.rankTitle}", fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = PureBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(String.format(Locale.US, "%,d LIFETIME REPS", state.progress.totalReps), fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = SoftLabel, maxLines = 1)
+                            }
+                            CircleActionDot(
+                                dark = true,
+                                size = 24.dp,
+                                iconSize = 13.dp,
+                                modifier = Modifier.align(Alignment.TopEnd)
+                            )
+                        }
+                    }
+                    WidgetShowcaseColumn(
+                        title = "30-DAY RING",
+                        sizeLabel = "2×2 • DARK",
+                        modifier = Modifier.weight(1f),
+                        onAdd = { pinWidget(RepForgeChallenge30WidgetProvider::class.java, "30-Day Ring") }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(162.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(PureBlack)
+                                .padding(12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(modifier = Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val stroke = 6.5.dp.toPx()
+                                        drawCircle(color = Color(0xFF333333), style = Stroke(width = stroke))
+                                        if (c30Frac > 0f) {
+                                            drawArc(
+                                                color = PureWhite,
+                                                startAngle = -90f,
+                                                sweepAngle = 360f * c30Frac,
+                                                useCenter = false,
+                                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                            )
+                                        }
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("$c30Done", fontSize = 24.sp, fontWeight = FontWeight.Black, color = PureWhite)
+                                        Text("OF 30", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFFAAAAAA), letterSpacing = 0.8.sp)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    if (c30Done >= 30) "CHALLENGE DONE" else "30-DAY RUN",
+                                    fontSize = 8.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFCCCCCC),
+                                    letterSpacing = 1.1.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 8. Recovery Readiness Bar (4x1)
+            item {
+                val r = state.recovery
+                val recHint = when (r.status) {
+                    "FRESH" -> "TRAIN HARD"
+                    "MODERATE" -> "STRICT VOLUME"
+                    else -> "LIGHT RECOVERY"
+                }
+                WidgetShowcaseColumn(
+                    title = "RECOVERY READINESS",
+                    sizeLabel = "4×1 • READINESS BAR",
+                    onAdd = { pinWidget(RepForgeRecoveryWidgetProvider::class.java, "Recovery Readiness") }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(PureWhite)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val stroke = 4.dp.toPx()
+                                drawCircle(color = MutedTrack, style = Stroke(width = stroke))
+                                drawArc(
+                                    color = PureBlack,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * (r.score / 100f).coerceIn(0f, 1f),
+                                    useCenter = false,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                            }
+                            Text("${r.score}", fontSize = 11.sp, fontWeight = FontWeight.Black, color = PureBlack)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("READY • ${r.status}", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PureBlack, letterSpacing = 0.6.sp)
+                            Text("${r.volumeLast48h} REPS 48H • $recHint", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = SoftLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(PureBlack)
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("GO", fontSize = 10.sp, fontWeight = FontWeight.Black, color = PureWhite, letterSpacing = 1.sp)
+                        }
                     }
                 }
             }

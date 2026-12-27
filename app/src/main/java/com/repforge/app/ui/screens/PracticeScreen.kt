@@ -3,12 +3,14 @@ package com.repforge.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,11 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -30,11 +32,9 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,23 +50,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.repforge.app.domain.model.ChallengeCatalog
-import com.repforge.app.ui.components.CollapsibleSectionHeader
-import com.repforge.app.ui.components.MonoBarChart
+import com.repforge.app.domain.model.WorkoutMode
 import com.repforge.app.share.MonthlyPosterGenerator
-import com.repforge.app.ui.components.PulsingMilestoneStamp
+import com.repforge.app.ui.components.MonoBarChart
 import com.repforge.app.ui.components.MonoCalendarHeatmap
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.MonoEmptyBox
 import com.repforge.app.ui.components.MonoTopBar
 import com.repforge.app.ui.components.MonoTrendLine
-import com.repforge.app.ui.components.PushUpIconBox
+import com.repforge.app.ui.components.PersonalRecordsShareDialog
+import com.repforge.app.ui.components.PulsingMilestoneStamp
 import com.repforge.app.ui.components.SharpCard
-import com.repforge.app.ui.components.SharpPrimaryButton
-import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpTag
+import com.repforge.app.ui.components.SwissHatchProgressBar
+import com.repforge.app.ui.components.SwissPanel
+import com.repforge.app.ui.components.TopBarSquareIconButton
 import com.repforge.app.ui.components.formatDuration
 import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.theme.HairlineGray
@@ -86,522 +88,525 @@ fun PracticeScreen(
     onOpenProfile: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var rangeTab by remember { mutableIntStateOf(0) } // 0=Day, 1=Week, 2=Month, 3=Year
+    var rangeTab by remember { mutableIntStateOf(0) } // 0=7D, 1=30D, 2=90D, 3=ALL
+    var chartMode by remember { mutableIntStateOf(0) } // 0=VOLUME, 1=PR CURVE
+    var logFilter by remember { mutableIntStateOf(0) } // 0=ALL, 1=PATH, 2=QUICK
     var selectedHeatmapDay by remember { mutableStateOf<Long?>(null) }
     var expandedSessionId by remember { mutableStateOf<Long?>(null) }
     var sessionPendingDeleteId by remember { mutableStateOf<Long?>(null) }
-    var showStats by remember { mutableStateOf(true) }
-    var showInsights by remember { mutableStateOf(true) }
-    var showProgression by remember { mutableStateOf(true) }
-    var showJourney by remember { mutableStateOf(true) }
+    var showRecordsShareDialog by remember { mutableStateOf(false) }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
 
-    val selectedEpoch = selectedDate.toEpochDay()
-    val repsOnSelectedDay = state.sessions.filter { it.dateEpochDay == selectedEpoch }.sumOf { it.totalReps }
-    val displayReps = when (rangeTab) {
-        0 -> repsOnSelectedDay
-        1 -> state.progress.thisWeekReps
-        2 -> state.progress.thisMonthReps
-        else -> state.progress.totalReps
+    val todayEpoch = remember { LocalDate.now().toEpochDay() }
+    val fullDateFmt = remember { DateTimeFormatter.ofPattern("MMM d, yyyy") }
+
+    // 100% real range computations directly from Room sessions
+    val filteredRangeReps = remember(state.sessions, rangeTab, todayEpoch) {
+        when (rangeTab) {
+            0 -> state.sessions.filter { it.dateEpochDay >= todayEpoch - 6L }.sumOf { it.totalReps }
+            1 -> state.sessions.filter { it.dateEpochDay >= todayEpoch - 29L }.sumOf { it.totalReps }
+            2 -> state.sessions.filter { it.dateEpochDay >= todayEpoch - 89L }.sumOf { it.totalReps }
+            else -> state.progress.totalReps
+        }
     }
-    val rangeLabel = when (rangeTab) {
-        0 -> "PUSH-UPS ON ${selectedDate.format(DateTimeFormatter.ofPattern("MMM d")).uppercase()}"
-        1 -> "PUSH-UPS THIS WEEK"
-        2 -> "PUSH-UPS THIS MONTH"
-        else -> "LIFETIME PUSH-UPS"
-    }
-    val dayFmt = DateTimeFormatter.ofPattern("MMM")
-    val bestDateStr = state.progress.bestDayEpoch?.let {
-        LocalDate.ofEpochDay(it).format(DateTimeFormatter.ofPattern("MMM d"))
-    } ?: "—"
+    val rangeLabel = listOf("7D", "30D", "90D", "ALL")[rangeTab]
+    val rangeDaysCount = listOf(7, 30, 90, state.sessions.map { it.dateEpochDay }.distinct().size.coerceAtLeast(1))[rangeTab]
+    val rangeAvg = (filteredRangeReps.toFloat() / rangeDaysCount.coerceAtLeast(1)).toInt()
+    val estimatedKcal = (filteredRangeReps * 0.35f).toInt()
 
     val chartPoints = when (rangeTab) {
         0 -> state.progress.dailyBars
         1 -> state.progress.weeklyBars
         else -> state.progress.monthlyBars
     }
-    val chartSubtitle = when (rangeTab) {
-        0 -> "Reps per day • last 7 days"
-        1 -> "Reps per week • last 8 weeks"
-        else -> "Reps per month • last 7 months"
+
+    val filteredHistory = remember(state.sessions, logFilter) {
+        when (logFilter) {
+            1 -> state.sessions.filter { it.mode == WorkoutMode.ROAD_TO_100.name || it.mode == WorkoutMode.MAX_TEST.name }
+            2 -> state.sessions.filter { it.mode == WorkoutMode.QUICK_PUSHUP.name }
+            else -> state.sessions
+        }
     }
 
-    val estimatedKcal = (displayReps * 0.35f).toInt()
-    val fullDateFmt = DateTimeFormatter.ofPattern("MMM d, yyyy")
-
-    var statusBanner by remember { mutableStateOf<String?>(null) }
+    val nextMilestone = ChallengeCatalog.journeyMilestones.firstOrNull { state.progress.totalReps < it.requiredReps }
+    val prevMilestoneReps = ChallengeCatalog.journeyMilestones
+        .lastOrNull { state.progress.totalReps >= it.requiredReps }?.requiredReps ?: 0
+    val milestonePct = if (nextMilestone != null) {
+        val span = (nextMilestone.requiredReps - prevMilestoneReps).coerceAtLeast(1)
+        ((state.progress.totalReps - prevMilestoneReps).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+    } else 1f
 
     Column(modifier = Modifier.fillMaxSize().background(PureWhite)) {
         MonoTopBar(
-            title = "PRACTICE",
+            title = "PROGRESS",
             trailing = {
-                IconButton(onClick = onOpenProfile, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Person, contentDescription = "Profile", tint = PureBlack)
-                }
+                TopBarSquareIconButton(
+                    icon = Icons.Rounded.Person,
+                    contentDescription = "Open Athlete Profile",
+                    onClick = onOpenProfile
+                )
             }
         )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // TODAY status box
+            // 1. HERO VOLUME & STREAK BANNER
             item {
-                val doneToday = state.todayReps > 0
-                SharpCard(padding = 16.dp) {
-                    Text("TODAY", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (doneToday) "DAY ${state.planDays.count { it.isCompleted }.coerceAtLeast(1)} DONE"
-                        else "DAY ${state.currentPlanDay?.dayNumber ?: 1} READY",
-                        style = MaterialTheme.typography.headlineLarge
-                    )
-                }
-            }
-
-            // Date switcher strip matching reference (<  24 Dec  [25 Dec]  26 Dec  >)
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .border(1.2.dp, PureBlack)
-                            .clickable { selectedDate = selectedDate.minusDays(1) },
-                        contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Rounded.ChevronLeft, contentDescription = "Prev", tint = PureBlack) }
-
-                    listOf(-1L, 0L, 1L).forEach { offset ->
-                        val d = selectedDate.plusDays(offset)
-                        val isCenter = offset == 0L
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(54.dp)
-                                .background(if (isCenter) PureBlack else PureWhite)
-                                .clickable { selectedDate = d },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                SwissPanel {
+                    // Period Filter Strip (7D / 30D / 90D / ALL)
+                    Row(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+                        listOf("7D", "30D", "90D", "ALL").forEachIndexed { idx, label ->
+                            if (idx > 0) Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                            val sel = rangeTab == idx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .background(if (sel) PureBlack else PureWhite)
+                                    .clickable { rangeTab = idx },
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Text(
-                                    "${d.dayOfMonth}",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                                    color = if (isCenter) PureWhite else PureBlack
-                                )
-                                Text(
-                                    d.format(dayFmt),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCenter) PureWhite else PureBlack
+                                    label,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.2.sp,
+                                    color = if (sel) PureWhite else PureBlack
                                 )
                             }
                         }
                     }
 
-                    Box(
+                    // Inverted Black Hero Volume Row
+                    Row(
                         modifier = Modifier
-                            .size(44.dp)
-                            .border(1.2.dp, PureBlack)
-                            .clickable {
-                                if (selectedDate.isBefore(LocalDate.now())) selectedDate = selectedDate.plusDays(1)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Rounded.ChevronRight, contentDescription = "Next", tint = PureBlack) }
-                }
-            }
-
-            // Day / Week / Month / Year Tabs
-            item {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    listOf("Day", "Week", "Month", "Year").forEachIndexed { idx, label ->
-                        val selected = rangeTab == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .background(if (selected) PureBlack else PureWhite)
-                                .clickable { rangeTab = idx },
-                            contentAlignment = Alignment.Center
-                        ) {
+                            .fillMaxWidth()
+                            .background(PureBlack)
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column {
                             Text(
-                                label,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (selected) PureWhite else TextGray
+                                "TOTAL VOLUME • $rangeLabel",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.6.sp,
+                                color = PureWhite.copy(alpha = 0.65f)
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    "$filteredRangeReps",
+                                    fontSize = 36.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = PureWhite,
+                                    lineHeight = 36.sp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    "REPS",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PureWhite.copy(alpha = 0.78f),
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .border(1.dp, PureWhite)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = PureWhite, modifier = Modifier.size(14.dp))
+                                Text("${state.streak.currentStreak}D", fontSize = 14.sp, fontWeight = FontWeight.Black, color = PureWhite)
+                            }
+                            Text(
+                                "STREAK • ${state.streak.freezeTokensRemaining} FREEZE",
+                                fontSize = 7.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = PureWhite.copy(alpha = 0.78f)
                             )
                         }
                     }
+
+                    MonoDivider(thickness = 1.5.dp)
+
+                    // 4-Cell Swiss Telemetry Strip
+                    Row(modifier = Modifier.fillMaxWidth().height(54.dp).background(SoftGrayBg)) {
+                        TelemetryCell("${state.bestSingleSet}", "MAX PR", Modifier.weight(1f))
+                        Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                        TelemetryCell("$rangeAvg", "AVG/DAY", Modifier.weight(1f))
+                        Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                        TelemetryCell("${state.progress.consistencyPercent}%", "CONSIST.", Modifier.weight(1f))
+                        Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                        TelemetryCell("$estimatedKcal", "KCAL", Modifier.weight(1f))
+                    }
                 }
             }
 
-            // YOUR STATS (Exact black reps card + light gray streak card!)
+            // 2. DUAL-MODE PERFORMANCE TRENDS CHART
             item {
-                CollapsibleSectionHeader(
-                    icon = Icons.AutoMirrored.Rounded.ShowChart,
-                    title = "YOUR STATS",
-                    subtitle = "Real offline push-up progress",
-                    expanded = showStats,
-                    onToggle = { showStats = !showStats }
-                )
-                if (showStats) {
-                    Spacer(modifier = Modifier.height(6.dp))
+                SwissPanel {
                     Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SharpCard(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(164.dp),
-                        backgroundColor = PureBlack,
-                        contentColor = PureWhite
-                    ) {
-                        Spacer(modifier = Modifier.weight(1f))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("$displayReps", style = MaterialTheme.typography.displayMedium, color = PureWhite)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reps", style = MaterialTheme.typography.titleMedium, color = PureWhite, modifier = Modifier.padding(bottom = 5.dp))
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(rangeLabel, style = MaterialTheme.typography.labelSmall, color = PureWhite.copy(alpha = 0.8f))
-                    }
-
-                    SharpCard(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(164.dp),
-                        backgroundColor = SoftGrayBg,
-                        borderColor = HairlineGray
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("STREAK", style = MaterialTheme.typography.labelMedium, color = TextGray)
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .background(PureBlack),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = PureWhite, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text("${state.streak.currentStreak}", style = MaterialTheme.typography.displayMedium)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("days", style = MaterialTheme.typography.bodyLarge, color = TextGray, modifier = Modifier.padding(bottom = 6.dp))
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val pctBest = if (state.streak.longestStreak > 0) {
-                            (state.streak.currentStreak.toFloat() / state.streak.longestStreak.toFloat()).coerceIn(0f, 1f)
-                        } else 0f
-                        SharpProgressBar(progress = pctBest, height = 5.dp)
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            "${(pctBest * 100).toInt()}% of best (${state.streak.longestStreak}d) • ${state.streak.freezeTokensRemaining} freeze",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextGray
-                        )
-                    }
-                }
-                }
-            }
-
-            // TRAINING INSIGHTS (3 crisp bordered boxes)
-            item {
-                CollapsibleSectionHeader(
-                    icon = Icons.AutoMirrored.Rounded.MenuBook,
-                    title = "TRAINING INSIGHTS",
-                    subtitle = "Trends, consistency & averages",
-                    expanded = showInsights,
-                    onToggle = { showInsights = !showInsights }
-                )
-                if (showInsights) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    SharpCard(modifier = Modifier.weight(1f), padding = 12.dp) {
-                        Text("This week", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("${state.progress.thisWeekReps}", style = MaterialTheme.typography.headlineMedium)
-                        Text("reps", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                    }
-                    SharpCard(modifier = Modifier.weight(1f), padding = 12.dp) {
-                        Text("Consistency", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("${state.progress.consistencyPercent}%", style = MaterialTheme.typography.headlineMedium)
-                        Text("last 30d", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                    }
-                    SharpCard(modifier = Modifier.weight(1f), padding = 12.dp) {
-                        Text("Avg / day", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("${state.progress.avgRepsPerActiveDay}", style = MaterialTheme.typography.headlineMedium)
-                        Text("reps", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                    }
-                }
-                }
-            }
-
-            // LAST 12 WEEKS B&W Square Heatmap
-            item {
-                Text("YOUR ACTIVITIES • LAST 12 WEEKS", style = MaterialTheme.typography.labelLarge, color = TextGray)
-                Spacer(modifier = Modifier.height(8.dp))
-                SharpCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                            .fillMaxWidth()
+                            .background(SoftGrayBg)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PushUpIconBox(size = 44.dp)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Push-ups", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Best day: ${state.progress.bestDayReps} reps on $bestDateStr",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextGray
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.BarChart, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                            Text("PERFORMANCE TRENDS", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
                         }
-                        SharpTag("${state.streak.currentStreak}d")
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    MonoCalendarHeatmap(
-                        cells = state.progress.heatmap,
-                        selectedEpochDay = selectedHeatmapDay,
-                        onSelectDay = { selectedHeatmapDay = it.epochDay },
-                        freezeUsedDays = state.streak.freezeUsedEpochDays,
-                        restDays = state.streak.restProtectedEpochDays
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    val sel = state.progress.heatmap.firstOrNull { it.epochDay == selectedHeatmapDay }
-                    Text(
-                        text = when {
-                            sel == null -> "${state.progress.totalReps} total reps • Tap any day to inspect"
-                            state.streak.freezeUsedEpochDays.contains(sel.epochDay) && sel.totalVolume == 0 ->
-                                "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: Freeze token used (streak protected)"
-                            state.streak.restProtectedEpochDays.contains(sel.epochDay) && sel.totalVolume == 0 ->
-                                "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: Scheduled rest day (streak preserved)"
-                            else -> "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: ${sel.totalVolume} reps"
-                        },
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "■ Active   [F] Freeze used   • Rest day (streak safe)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextGray
-                    )
-                }
-            }
-
-            // INSIGHTS (UP / TRY / NOTE cards)
-            item {
-                Text("INSIGHTS", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.progress.insights.forEach { ins ->
-                        SharpCard(padding = 14.dp) {
-                            Text(ins.tag, style = MaterialTheme.typography.labelSmall, color = TextGray)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(ins.message, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            }
-
-            // PROGRESSION flat black bar chart
-            item {
-                CollapsibleSectionHeader(
-                    icon = Icons.AutoMirrored.Rounded.ShowChart,
-                    title = "PROGRESSION",
-                    subtitle = chartSubtitle,
-                    expanded = showProgression,
-                    onToggle = { showProgression = !showProgression }
-                )
-                if (showProgression) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SharpCard {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            PushUpIconBox(size = 34.dp, bordered = false)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("PUSH-UPS", style = MaterialTheme.typography.titleMedium)
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        MonoBarChart(points = chartPoints)
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SharpCard {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("PERSONAL BEST CURVE", style = MaterialTheme.typography.labelLarge)
-                            SharpTag("MAX ${state.bestSingleSet}", inverted = false)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        MonoTrendLine(points = state.progress.pbTrend, height = 104.dp)
-                    }
-                }
-            }
-
-            // FITNESS JOURNEY Milestones (real offline reps!)
-            item {
-                CollapsibleSectionHeader(
-                    icon = Icons.Rounded.Public,
-                    title = "FITNESS JOURNEY",
-                    subtitle = "Unlock milestones as lifetime reps climb",
-                    expanded = showJourney,
-                    onToggle = { showJourney = !showJourney }
-                )
-                if (showJourney) {
-                Spacer(modifier = Modifier.height(8.dp))
-                val nextMilestone = ChallengeCatalog.journeyMilestones.firstOrNull { state.progress.totalReps < it.requiredReps }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    ChallengeCatalog.journeyMilestones.forEach { m ->
-                        val unlocked = state.progress.totalReps >= m.requiredReps
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(if (unlocked) PureBlack else PureWhite)
-                                    .border(1.5.dp, if (unlocked) PureBlack else HairlineGray, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = when {
-                                        !unlocked -> Icons.Rounded.Lock
-                                        m.id == "base" -> Icons.Rounded.Home
-                                        else -> Icons.Rounded.Flag
-                                    },
-                                    contentDescription = null,
-                                    tint = if (unlocked) PureWhite else MidGray,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        Row(modifier = Modifier.border(1.dp, PureBlack)) {
+                            listOf("VOLUME", "PR CURVE").forEachIndexed { idx, lbl ->
+                                if (idx > 0) Box(Modifier.width(1.dp).height(24.dp).background(PureBlack))
+                                Box(
+                                    modifier = Modifier
+                                        .height(24.dp)
+                                        .background(if (chartMode == idx) PureBlack else PureWhite)
+                                        .clickable { chartMode = idx }
+                                        .padding(horizontal = 7.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(lbl, fontSize = 8.sp, fontWeight = FontWeight.Black, color = if (chartMode == idx) PureWhite else PureBlack)
+                                }
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                m.label,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (unlocked) PureBlack else TextGray,
-                                textAlign = TextAlign.Center
-                            )
+                        }
+                    }
+                    MonoDivider(thickness = 1.5.dp)
+                    Box(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                        if (chartMode == 0) {
+                            MonoBarChart(points = chartPoints, height = 136.dp)
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("PERSONAL BEST CURVE", fontSize = 9.5.sp, fontWeight = FontWeight.Black, color = TextGray)
+                                    SharpTag("MAX ${state.bestSingleSet}", inverted = false)
+                                }
+                                MonoTrendLine(points = state.progress.pbTrend, height = 112.dp)
+                            }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                val label = if (nextMilestone != null) {
-                    "${nextMilestone.requiredReps - state.progress.totalReps} reps to ${nextMilestone.label}"
-                } else "All journey milestones unlocked!"
-                Text(label, style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                }
             }
 
-            // Estimated Calories + AMRAP PR Curve
-            if (state.progress.amrapTrend.isNotEmpty()) {
-                item {
-                    SharpCard(backgroundColor = PureWhite) {
-                        Text("AMRAP PR CURVE", style = MaterialTheme.typography.labelLarge)
-                        Text("Best countdown push-ups over time", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        com.repforge.app.ui.components.MonoTrendLine(
-                            points = state.progress.amrapTrend,
-                            modifier = Modifier.fillMaxWidth()
+            // 3. INTERACTIVE 12-WEEK ACTIVITY MATRIX
+            item {
+                SwissPanel {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SoftGrayBg)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                            Text("12-WEEK ACTIVITY MATRIX", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                        }
+                        Text("84 DAYS", fontSize = 9.sp, fontWeight = FontWeight.Black)
+                    }
+                    MonoDivider(thickness = 1.5.dp)
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MonoCalendarHeatmap(
+                            cells = state.progress.heatmap,
+                            selectedEpochDay = selectedHeatmapDay,
+                            onSelectDay = { selectedHeatmapDay = it.epochDay },
+                            freezeUsedDays = state.streak.freezeUsedEpochDays,
+                            restDays = state.streak.restProtectedEpochDays
+                        )
+                        MonoDivider(thickness = 1.dp, color = HairlineGray)
+                        val sel = state.progress.heatmap.firstOrNull { it.epochDay == selectedHeatmapDay }
+                        Text(
+                            text = when {
+                                sel == null -> "${state.progress.totalReps} total reps • Tap any day to inspect"
+                                state.streak.freezeUsedEpochDays.contains(sel.epochDay) && sel.totalVolume == 0 ->
+                                    "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: Freeze token used"
+                                state.streak.restProtectedEpochDays.contains(sel.epochDay) && sel.totalVolume == 0 ->
+                                    "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: Rest day (streak safe)"
+                                else -> "${LocalDate.ofEpochDay(sel.epochDay).format(fullDateFmt)}: ${sel.totalVolume} reps"
+                            },
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                        Text(
+                            "■ Active   [F] Freeze used   • Rest day (streak safe)",
+                            fontSize = 8.5.sp,
+                            color = TextGray,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
 
-            // Estimated Calories + Shareable Monthly Boss Summary PNG
+            // 4. LIFETIME JOURNEY TRACK (Horizontal single-line labels)
             item {
-                val monthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy"))
-                SharpCard(backgroundColor = PureWhite) {
+                SharpCard(padding = 14.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("LIFETIME JOURNEY", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                        val remainingTxt = if (nextMilestone != null) {
+                            "${nextMilestone.requiredReps - state.progress.totalReps} TO ${nextMilestone.label.uppercase()}"
+                        } else "ALL UNLOCKED"
+                        Text(remainingTxt, fontSize = 9.sp, fontWeight = FontWeight.Black, color = TextGray)
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ChallengeCatalog.journeyMilestones.forEach { m ->
+                            val unlocked = state.progress.totalReps >= m.requiredReps
+                            Column(
+                                modifier = Modifier.width(64.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(if (unlocked) PureBlack else SoftGrayBg)
+                                        .border(2.dp, PureBlack, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = when {
+                                            !unlocked -> Icons.Rounded.Lock
+                                            m.id == "base" -> Icons.Rounded.Home
+                                            else -> Icons.Rounded.Flag
+                                        },
+                                        contentDescription = null,
+                                        tint = if (unlocked) PureWhite else MidGray,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Text(
+                                    m.label.uppercase(),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = if (unlocked) PureBlack else TextGray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    if (m.requiredReps >= 1000) "${m.requiredReps / 1000}K" else "${m.requiredReps}",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextGray
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SwissHatchProgressBar(progress = milestonePct, height = 8.dp)
+                }
+            }
+
+            // Optional AMRAP PR curve when real AMRAP sessions exist
+            if (state.progress.amrapTrend.isNotEmpty()) {
+                item {
+                    SharpCard(padding = 14.dp) {
+                        Text("AMRAP PR CURVE", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                        Text("Best countdown push-ups over time", fontSize = 10.5.sp, color = TextGray)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        MonoTrendLine(points = state.progress.amrapTrend, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+
+            // 5. PERSONAL RECORDS SHARE CARD (All Records for Friends)
+            item {
+                SharpCard(padding = 14.dp, modifier = Modifier.clickable { showRecordsShareDialog = true }) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("MONTHLY BOSS POSTER", style = MaterialTheme.typography.titleMedium)
-                            Text("Share a pure B&W summary PNG (100% offline).", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                            Text(
+                                "ALL RECORDS • SHOW FRIENDS",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.4.sp,
+                                color = TextGray
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                "PERSONAL RECORDS CARD",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                "PR ${state.bestSingleSet} • ${state.progress.totalReps} reps • ${state.streak.longestStreak}d streak • AMRAP & Deck",
+                                fontSize = 10.sp,
+                                color = TextGray,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        SharpPrimaryButton(
-                            text = "SHARE",
-                            onClick = {
-                                val res = MonthlyPosterGenerator.generateAndShare(
-                                    context = context,
-                                    monthLabel = monthLabel,
-                                    displayName = state.prefs.displayName,
-                                    totalReps = state.progress.thisMonthReps,
-                                    workouts = state.progress.totalWorkouts,
-                                    longestStreak = state.streak.longestStreak,
-                                    bestSet = state.bestSingleSet,
-                                    rankTitle = state.rankTitle,
-                                    level = state.userLevel
-                                )
-                                res.onFailure {
-                                    statusBanner = "Could not share poster: ${it.message ?: "unknown error"}"
+                        Row(
+                            modifier = Modifier
+                                .background(PureBlack)
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, tint = PureWhite, modifier = Modifier.size(14.dp))
+                            Text("SHARE", fontSize = 10.sp, fontWeight = FontWeight.Black, color = PureWhite, letterSpacing = 1.sp)
+                        }
+                    }
+                }
+            }
+
+            // 6. MONTHLY BOSS POSTER EXPORT (Inverted Black Banner)
+            item {
+                val monthLabel = LocalDate.now().format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+                SharpCard(padding = 14.dp, backgroundColor = PureBlack, contentColor = PureWhite) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "100% OFFLINE PNG EXPORT",
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.4.sp,
+                                color = PureWhite.copy(alpha = 0.65f)
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                "MONTHLY BOSS POSTER",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp,
+                                color = PureWhite
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .background(PureWhite)
+                                .clickable {
+                                    val res = MonthlyPosterGenerator.generateAndShare(
+                                        context = context,
+                                        monthLabel = monthLabel,
+                                        displayName = state.prefs.displayName,
+                                        totalReps = state.progress.thisMonthReps,
+                                        workouts = state.progress.totalWorkouts,
+                                        longestStreak = state.streak.longestStreak,
+                                        bestSet = state.bestSingleSet,
+                                        rankTitle = state.rankTitle,
+                                        level = state.userLevel
+                                    )
+                                    res.onFailure {
+                                        statusBanner = "Could not share poster: ${it.message ?: "unknown error"}"
+                                    }
                                 }
-                            },
-                            modifier = Modifier.width(96.dp),
-                            height = 42.dp
-                        )
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, tint = PureBlack, modifier = Modifier.size(14.dp))
+                            Text("SHARE", fontSize = 10.sp, fontWeight = FontWeight.Black, color = PureBlack, letterSpacing = 1.sp)
+                        }
                     }
                     if (statusBanner != null) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(statusBanner!!, style = MaterialTheme.typography.labelSmall, color = TextGray)
+                        Text(statusBanner!!, fontSize = 10.sp, color = PureWhite.copy(alpha = 0.8f))
                     }
                 }
             }
 
-            item {
-                SharpCard(backgroundColor = SoftGrayBg, borderColor = HairlineGray) {
-                    Text("ESTIMATED CALORIES", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("$estimatedKcal kcal", style = MaterialTheme.typography.headlineLarge)
-                    Text(
-                        "Push-ups estimate (~0.35 kcal/rep) for selected range.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextGray
-                    )
+            // Real Insights
+            if (state.progress.insights.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("INSIGHTS", fontSize = 10.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                        state.progress.insights.forEach { ins ->
+                            SharpCard(padding = 12.dp, shadowOffset = 0.dp, borderWidth = 1.5.dp, backgroundColor = SoftGrayBg) {
+                                Text(ins.tag, fontSize = 8.5.sp, fontWeight = FontWeight.Black, color = TextGray, letterSpacing = 1.sp)
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(ins.message, fontSize = 12.sp, lineHeight = 17.sp)
+                            }
+                        }
+                    }
                 }
             }
 
-            // Real Session History
+            // 6. FILTERABLE SESSION LOGBOOK
             item {
-                Text("WORKOUT HISTORY (${state.sessions.size})", style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "SESSION LOGBOOK (${filteredHistory.size})",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.3.sp
+                    )
+                    Row(modifier = Modifier.border(1.dp, PureBlack)) {
+                        listOf("ALL", "PATH", "QUICK").forEachIndexed { idx, lbl ->
+                            if (idx > 0) Box(Modifier.width(1.dp).height(24.dp).background(PureBlack))
+                            Box(
+                                modifier = Modifier
+                                    .height(24.dp)
+                                    .background(if (logFilter == idx) PureBlack else PureWhite)
+                                    .clickable { logFilter = idx }
+                                    .padding(horizontal = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(lbl, fontSize = 8.sp, fontWeight = FontWeight.Black, color = if (logFilter == idx) PureWhite else PureBlack)
+                            }
+                        }
+                    }
+                }
             }
-            if (state.sessions.isEmpty()) {
+
+            if (filteredHistory.isEmpty()) {
                 item {
                     MonoEmptyBox(
-                        title = "No sessions yet",
-                        subtitle = "Complete your first push-up workout to populate your logbook, heatmap, and charts.",
-                        actionLabel = "Start Push-Ups",
+                        title = if (state.sessions.isEmpty()) "No sessions yet" else "No sessions in this filter",
+                        subtitle = if (state.sessions.isEmpty()) {
+                            "Complete your first push-up workout to populate your logbook, heatmap, and charts."
+                        } else "Try switching to ALL or log a quick push-up set.",
+                        actionLabel = "Log Quick Push-Up Set",
                         onAction = onStartWorkout
                     )
                 }
             } else {
-                items(state.sessions, key = { it.id }) { s ->
+                items(filteredHistory, key = { it.id }) { s ->
                     val d = LocalDate.ofEpochDay(s.dateEpochDay).format(fullDateFmt)
                     val expanded = expandedSessionId == s.id
                     val sessionSets = state.allSets.filter { it.sessionId == s.id }.sortedBy { it.setIndex }
                     SharpCard(
-                        padding = 14.dp,
-                        modifier = Modifier.clickable {
-                            expandedSessionId = if (expanded) null else s.id
-                        }
+                        padding = 13.dp,
+                        borderWidth = 1.5.dp,
+                        shadowOffset = 0.dp,
+                        modifier = Modifier.clickable { expandedSessionId = if (expanded) null else s.id }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -610,7 +615,7 @@ fun PracticeScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(s.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(s.title, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (s.totalReps >= state.bestSingleSet && s.totalReps > 0 && s.isMaxTest) {
                                         PulsingMilestoneStamp("PR")
                                     } else if (s.mode == "WEEKEND_BOSS") {
@@ -619,48 +624,45 @@ fun PracticeScreen(
                                         PulsingMilestoneStamp("WIN")
                                     }
                                     if (!s.qualityTag.isNullOrBlank()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .border(1.dp, PureBlack)
-                                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                                        ) {
-                                            Text(s.qualityTag, style = MaterialTheme.typography.labelSmall)
+                                        Box(modifier = Modifier.border(1.dp, PureBlack).padding(horizontal = 4.dp, vertical = 1.dp)) {
+                                            Text(s.qualityTag, fontSize = 8.sp, fontWeight = FontWeight.Black)
                                         }
                                     }
                                 }
                                 Text(
                                     "$d • ${formatDuration(s.durationSeconds)}",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = TextGray
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("${s.totalReps} REPS", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black))
-                                    Text("+${s.xpEarned} XP", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                                    Text("${s.totalReps} REPS", fontSize = 12.5.sp, fontWeight = FontWeight.Black)
+                                    Text("+${s.xpEarned} XP", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextGray)
                                 }
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
                                     if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                     contentDescription = if (expanded) "Collapse" else "Expand",
                                     tint = PureBlack,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                         if (expanded) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            MonoDivider()
+                            MonoDivider(thickness = 1.dp, color = HairlineGray)
                             Spacer(modifier = Modifier.height(8.dp))
                             if (sessionSets.isNotEmpty()) {
                                 Text(
-                                    text = sessionSets.joinToString("  •  ") { "Set ${it.setIndex + 1}: ${it.completed}/${it.target}" },
-                                    style = MaterialTheme.typography.bodyMedium
+                                    sessionSets.joinToString("  •  ") { "Set ${it.setIndex + 1}: ${it.completed}/${it.target}" },
+                                    fontSize = 11.sp
                                 )
                             }
                             if (!s.adaptationNote.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(s.adaptationNote, style = MaterialTheme.typography.labelSmall, color = TextGray)
+                                Text(s.adaptationNote, fontSize = 10.sp, color = TextGray)
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(
@@ -670,15 +672,41 @@ fun PracticeScreen(
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = PureBlack, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(5.dp))
-                                Text("DELETE SESSION", style = MaterialTheme.typography.labelSmall)
+                                Text("DELETE SESSION", fontSize = 9.sp, fontWeight = FontWeight.Black)
                             }
                         }
                     }
                 }
             }
+
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .border(2.dp, PureBlack)
+                        .background(PureWhite)
+                        .clickable(onClick = onStartWorkout),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "+ LOG QUICK PUSH-UP SET",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.4.sp
+                    )
+                }
+            }
         }
+    }
+
+    if (showRecordsShareDialog) {
+        PersonalRecordsShareDialog(
+            state = state,
+            onDismiss = { showRecordsShareDialog = false }
+        )
     }
 
     sessionPendingDeleteId?.let { idToDelete ->
@@ -707,5 +735,17 @@ fun PracticeScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun TelemetryCell(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(value, fontSize = 13.5.sp, fontWeight = FontWeight.Black, color = PureBlack)
+        Text(label, fontSize = 7.5.sp, fontWeight = FontWeight.Bold, color = TextGray, letterSpacing = 0.6.sp)
     }
 }

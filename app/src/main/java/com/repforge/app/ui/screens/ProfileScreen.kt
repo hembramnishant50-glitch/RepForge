@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteForever
@@ -36,6 +35,7 @@ import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Sensors
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TableChart
@@ -79,10 +79,12 @@ import com.repforge.app.domain.model.BadgeId
 import com.repforge.app.ui.components.FlipBadgeMedalCard
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.MonoTopBar
+import com.repforge.app.ui.components.PersonalRecordsShareDialog
 import com.repforge.app.ui.components.SharpCard
 import com.repforge.app.ui.components.SharpOutlinedButton
-import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpToggle
+import com.repforge.app.ui.components.SwissHatchProgressBar
+import com.repforge.app.ui.components.SwissPanel
 import com.repforge.app.ui.components.formatTime12Hour
 import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.theme.HairlineGray
@@ -108,7 +110,6 @@ fun ProfileScreen(
     onWarmUpChange: (Boolean) -> Unit,
     onWeeklyReportChange: (Boolean) -> Unit,
     onSendTestWeeklyReport: () -> Unit,
-    onBuyFreeze: () -> Unit,
     onProximityChange: (Boolean) -> Unit,
     onProximityCalibrate: (cooldownMs: Int, dwellMs: Int) -> Unit,
     onReminderChange: (Boolean, Int, Int) -> Unit,
@@ -128,6 +129,7 @@ fun ProfileScreen(
     val scope = rememberCoroutineScope()
     var showNameDialog by remember { mutableStateOf(false) }
     var showBadgesDialog by remember { mutableStateOf(false) }
+    var showRecordsShareDialog by remember { mutableStateOf(false) }
     var showSafetyDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
@@ -223,12 +225,12 @@ fun ProfileScreen(
         .ifBlank { "RF" }
 
     Column(modifier = Modifier.fillMaxSize().background(PureWhite)) {
-        MonoTopBar(title = "PROFILE")
+        MonoTopBar(title = "ATHLETE")
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (state.shouldShowBackupReminder) {
                 item {
@@ -261,80 +263,86 @@ fun ProfileScreen(
                 }
             }
 
-            // Centered black circle avatar matching reference Screenshot_20261225_093300
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(116.dp)
-                            .clip(CircleShape)
-                            .background(PureBlack)
-                            .clickable { showNameDialog = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            initials,
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Black,
-                            color = PureWhite
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(state.prefs.displayName, style = MaterialTheme.typography.headlineLarge)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("100% OFFLINE • PUSH-UP CHALLENGE", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SharpOutlinedButton("Export JSON", { exportLauncher.launch("repforge_backup.json") }, height = 42.dp)
-                        SharpOutlinedButton("Import JSON", { importLauncher.launch(arrayOf("application/json", "*/*")) }, height = 42.dp)
-                    }
-                }
-            }
-
-            // LVL / Rank card matching reference!
+            // Athlete Identity Card matching Neo-Swiss redesign
             item {
                 SharpCard(padding = 16.dp) {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
-                                .background(PureBlack),
+                                .size(68.dp)
+                                .clip(CircleShape)
+                                .background(PureBlack)
+                                .clickable { showNameDialog = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("LVL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PureWhite)
-                                Text("${state.userLevel}", fontSize = 26.sp, fontWeight = FontWeight.Black, color = PureWhite)
-                            }
+                            Text(
+                                initials,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Black,
+                                color = PureWhite
+                            )
                         }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(state.rankTitle, style = MaterialTheme.typography.headlineMedium)
-                            Text("LEVEL ${state.userLevel}", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(state.prefs.displayName, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            "100% OFFLINE • PUSH-UP CHALLENGE",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp,
+                            color = TextGray
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SharpOutlinedButton(
+                                "Export JSON",
+                                { exportLauncher.launch("repforge_backup.json") },
+                                Modifier.weight(1f),
+                                height = 38.dp
+                            )
+                            SharpOutlinedButton(
+                                "Import JSON",
+                                { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                                Modifier.weight(1f),
+                                height = 38.dp
+                            )
                         }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    SharpProgressBar(progress = state.levelProgress, height = 6.dp, bordered = true)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${state.levelBandCurrent} / ${state.levelBandTotal} XP", style = MaterialTheme.typography.labelSmall)
-                        Text("${state.xpToNextLevel} XP TO NEXT", style = MaterialTheme.typography.labelSmall, color = TextGray)
                     }
                 }
             }
 
-            // 5-Column hairline stats strip matching reference!
+            // LVL / Rank & 5-Column Stats Card
             item {
-                SharpCard(
-                    padding = 14.dp,
-                    backgroundColor = SoftGrayBg,
-                    borderColor = HairlineGray
-                ) {
+                SharpCard(padding = 14.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .background(PureBlack)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("LVL ${state.userLevel}", fontSize = 11.sp, fontWeight = FontWeight.Black, color = PureWhite)
+                            }
+                            Column {
+                                Text(state.rankTitle, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+                                Text("${state.levelBandCurrent} / ${state.levelBandTotal} XP", fontSize = 10.sp, color = TextGray, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Text("${state.xpToNextLevel} XP TO NEXT", fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SwissHatchProgressBar(progress = state.levelProgress, height = 9.dp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    MonoDivider(thickness = 1.5.dp)
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         StripStat("${state.progress.totalReps}", "REPS", Modifier.weight(1f))
                         StripStat("${state.streak.currentStreak}d", "STREAK", Modifier.weight(1f))
@@ -345,11 +353,11 @@ fun ProfileScreen(
                 }
             }
 
-            // SETTINGS Section matching reference Screenshot_20261225_093302
+            // SETTINGS Section in bordered Neo-Swiss panel
             item {
-                Text("SETTINGS", style = MaterialTheme.typography.labelLarge, color = TextGray)
+                Text("SETTINGS", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp, color = TextGray)
                 Spacer(modifier = Modifier.height(6.dp))
-                Column(modifier = Modifier.fillMaxWidth().background(SoftGrayBg)) {
+                SwissPanel(shadowOffset = 0.dp) {
                     SettingsRow(
                         icon = Icons.Rounded.Edit,
                         label = "Edit display name",
@@ -365,9 +373,16 @@ fun ProfileScreen(
                     )
                     MonoDivider()
                     SettingsRow(
+                        icon = Icons.Rounded.Share,
+                        label = "Share personal records card",
+                        value = "PNG",
+                        onClick = { showRecordsShareDialog = true }
+                    )
+                    MonoDivider()
+                    SettingsRow(
                         icon = Icons.Rounded.Widgets,
                         label = "Home screen widgets",
-                        value = "7 styles",
+                        value = "10 styles",
                         onClick = onOpenWidgets
                     )
                     MonoDivider()
@@ -429,41 +444,6 @@ fun ProfileScreen(
                         onClick = onSendTestWeeklyReport
                     )
                     MonoDivider()
-                    val canBuyFreeze = state.prefs.totalXp >= 500 && state.streak.freezeTokensRemaining < 3
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Box(
-                            modifier = Modifier.size(40.dp).background(LightGrayBox),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.AcUnit, contentDescription = null, tint = PureBlack, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Streak Freeze Shop", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Held: ${state.streak.freezeTokensRemaining}/3 • 500 XP each", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .height(38.dp)
-                                .border(1.2.dp, if (canBuyFreeze) PureBlack else HairlineGray)
-                                .background(if (canBuyFreeze) PureWhite else SoftGrayBg)
-                                .clickable(enabled = canBuyFreeze, onClick = onBuyFreeze)
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                if (state.streak.freezeTokensRemaining >= 3) "MAX 3/3" else "BUY (500)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (canBuyFreeze) PureBlack else TextGray
-                            )
-                        }
-                    }
-                    MonoDivider()
                     SettingsToggleRow(Icons.Rounded.Sensors, "Proximity default", state.prefs.proximityDefaultEnabled, onProximityChange)
                     MonoDivider()
                     SettingsRow(
@@ -502,9 +482,9 @@ fun ProfileScreen(
 
             // SUPPORT / REPORT BUG (opens GitHub Issues in device browser — zero INTERNET permission in app)
             item {
-                Text("SUPPORT & FEEDBACK", style = MaterialTheme.typography.labelLarge, color = TextGray)
+                Text("SUPPORT & FEEDBACK", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp, color = TextGray)
                 Spacer(modifier = Modifier.height(6.dp))
-                Column(modifier = Modifier.fillMaxWidth().background(SoftGrayBg)) {
+                SwissPanel(shadowOffset = 0.dp) {
                     SettingsRow(
                         icon = Icons.Rounded.BugReport,
                         label = "Report a bug",
@@ -523,9 +503,9 @@ fun ProfileScreen(
 
             // MORE section
             item {
-                Text("MORE", style = MaterialTheme.typography.labelLarge, color = TextGray)
+                Text("MORE", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp, color = TextGray)
                 Spacer(modifier = Modifier.height(6.dp))
-                Column(modifier = Modifier.fillMaxWidth().background(SoftGrayBg)) {
+                SwissPanel(shadowOffset = 0.dp) {
                     SettingsRow(Icons.Rounded.HealthAndSafety, "Safety notice", "", onClick = { showSafetyDialog = true })
                     MonoDivider()
                     SettingsRow(Icons.Rounded.Upload, "Export backup JSON", "", onClick = { exportLauncher.launch("repforge_backup.json") })
@@ -620,6 +600,13 @@ fun ProfileScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { showReminderDialog = false }) { Text("DONE", color = PureBlack, fontWeight = FontWeight.Black) } }
+        )
+    }
+
+    if (showRecordsShareDialog) {
+        PersonalRecordsShareDialog(
+            state = state,
+            onDismiss = { showRecordsShareDialog = false }
         )
     }
 

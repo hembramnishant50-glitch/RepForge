@@ -121,10 +121,13 @@ object MonthlyPosterGenerator {
 
         val dir = File(context.cacheDir, "posters").apply { mkdirs() }
         val file = File(dir, "repforge_monthly.png")
-        FileOutputStream(file).use { out ->
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        try {
+            FileOutputStream(file).use { out ->
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+        } finally {
+            bmp.recycle()
         }
-        bmp.recycle()
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {

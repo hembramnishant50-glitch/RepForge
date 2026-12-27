@@ -2,20 +2,19 @@ package com.repforge.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,19 +22,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,28 +47,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.repforge.app.domain.engine.RoadPlanDay
-import com.repforge.app.domain.model.ExerciseCatalog
-import com.repforge.app.ui.components.CollapsibleSectionHeader
 import com.repforge.app.ui.components.MonoDivider
 import com.repforge.app.ui.components.MonoTopBar
-import com.repforge.app.ui.components.PushUpAnimationView
-import com.repforge.app.ui.components.PushUpIconBox
+import com.repforge.app.ui.components.PushupBrandEmblem
 import com.repforge.app.ui.components.SharpCard
 import com.repforge.app.ui.components.SharpOutlinedButton
 import com.repforge.app.ui.components.SharpPrimaryButton
-import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpTag
+import com.repforge.app.ui.components.SwissHatchProgressBar
+import com.repforge.app.ui.components.SwissPanel
+import com.repforge.app.ui.components.TopBarSquareIconButton
+import com.repforge.app.ui.components.brutalistShadow
 import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.theme.HairlineGray
 import com.repforge.app.ui.theme.MidGray
@@ -85,20 +78,19 @@ fun MyPlanScreen(
     statusMessage: String?,
     onStartDay: (RoadPlanDay) -> Unit,
     onStartStreakRevival: () -> Unit,
+    onStartVariationPractice: (String) -> Unit,
     onResumeRestored: () -> Unit,
     onDiscardRestored: () -> Unit,
     onOpenProfile: () -> Unit,
-    onAdjustPlan: (String) -> Unit,
     onResetPath: () -> Unit,
     onClearStatus: () -> Unit
 ) {
     var showFormLibrary by remember { mutableStateOf(false) }
     var showPlanCard by remember { mutableStateOf(true) }
-    var showFullPathDialog by remember { mutableStateOf(false) }
+    var showFullPathModal by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
-    var coachReply by remember {
-        mutableStateOf("I'm your offline push-up coach. Tweak difficulty or tap a question below.")
-    }
+    var showMuscleBreakdown by remember { mutableStateOf(true) }
+    var readinessFeelOverride by remember { mutableStateOf<String?>(null) }
 
     val actionableDays = remember(state.planDays) { state.planDays.filter { !it.isRestDay } }
     val completedSteps = actionableDays.count { it.isCompleted }
@@ -111,29 +103,78 @@ fun MyPlanScreen(
         state.planDays.drop(startIdx).filter { !it.isRestDay || it.dayNumber == todayDay?.dayNumber }.take(4)
     }
 
+    // Real recovery base from RecoveryEngine (48h volume), optionally previewed by check-in selector
+    val baseScore = state.recovery.score
+    val effectiveFeel = readinessFeelOverride ?: when {
+        baseScore >= 85 -> "FRESH"
+        baseScore >= 60 -> "MODERATE"
+        else -> "SORE"
+    }
+    val effectiveScore = when (readinessFeelOverride) {
+        null -> baseScore
+        "FRESH" -> baseScore.coerceAtLeast(90)
+        "MODERATE" -> 76
+        "SORE" -> 48
+        else -> baseScore
+    }
+    val effectiveStatus = when {
+        effectiveScore >= 85 -> "FRESH"
+        effectiveScore >= 60 -> "READY"
+        else -> "RECOVER"
+    }
+    val suggestedIntensity = when (effectiveFeel) {
+        "FRESH" -> "PR / MAX TEST"
+        "MODERATE" -> "STRICT VOLUME"
+        else -> "TECH / LIGHT"
+    }
+    val readinessNote = if (readinessFeelOverride == null) {
+        state.recovery.message
+    } else when (effectiveFeel) {
+        "FRESH" -> "Central nervous system & chest fibers feel primed. Good window for strict volume or a Max Test."
+        "MODERATE" -> "Mild residual fatigue noted. Stick to prescribed sets with a controlled 2-0-1-0 tempo and full rest."
+        else -> "Elevated soreness noted. Practice light incline reps or take a recovery rest day."
+    }
+    val muscleRecovery = listOf(
+        "CHEST" to (effectiveScore - 4).coerceIn(20, 100),
+        "TRICEPS" to (effectiveScore - 6).coerceIn(20, 100),
+        "FRONT DELTS" to (effectiveScore + 2).coerceIn(20, 100),
+        "CORE BRACE" to (effectiveScore + 8).coerceIn(30, 100)
+    )
+
     Column(modifier = Modifier.fillMaxSize().background(PureWhite)) {
         MonoTopBar(
-            title = "MY PLAN",
+            title = "FORGE",
             trailing = {
-                IconButton(onClick = onOpenProfile, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Person, contentDescription = "Profile", tint = PureBlack)
-                }
+                TopBarSquareIconButton(
+                    icon = Icons.Rounded.Person,
+                    contentDescription = "Open Athlete Profile",
+                    onClick = onOpenProfile
+                )
             }
         )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (statusMessage != null) {
                 item {
-                    SharpCard(
-                        padding = 12.dp,
-                        backgroundColor = SoftGrayBg,
-                        modifier = Modifier.clickable { onClearStatus() }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .brutalistShadow(2.dp)
+                            .background(PureBlack)
+                            .clickable { onClearStatus() }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Text(statusMessage, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            statusMessage.uppercase(),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp,
+                            color = PureWhite
+                        )
                     }
                 }
             }
@@ -148,10 +189,11 @@ fun MyPlanScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("STREAK REVIVAL ELIGIBLE", style = MaterialTheme.typography.labelLarge, color = PureWhite)
+                                Text("STREAK REVIVAL ELIGIBLE", fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = PureWhite)
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     "Complete ${rev.targetReps} push-ups today to rescue your ${rev.previousStreak}d streak.",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = 11.sp,
                                     color = PureWhite.copy(alpha = 0.8f)
                                 )
                             }
@@ -160,52 +202,10 @@ fun MyPlanScreen(
                                 modifier = Modifier
                                     .background(PureWhite)
                                     .clickable { onStartStreakRevival() }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
                             ) {
-                                Text("REVIVE", style = MaterialTheme.typography.labelLarge, color = PureBlack)
+                                Text("REVIVE", fontSize = 10.sp, fontWeight = FontWeight.Black, color = PureBlack, letterSpacing = 1.sp)
                             }
-                        }
-                    }
-                }
-            }
-
-            // Local 48h Fatigue / Recovery Readiness Bar
-            item {
-                val r = state.recovery
-                SharpCard(padding = 12.dp, backgroundColor = SoftGrayBg, borderColor = HairlineGray) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("RECOVERY READINESS", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                        SharpTag("${r.status} • ${r.score}%", inverted = r.status == "FRESH")
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    SharpProgressBar(progress = r.score / 100f, height = 5.dp)
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(r.message, style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                }
-            }
-
-            if (state.shouldShowBackupReminder) {
-                item {
-                    SharpCard(padding = 12.dp, backgroundColor = SoftGrayBg) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("BACKUP REMINDER", style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    "Export a JSON backup in Profile to protect your streak.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextGray
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            SharpOutlinedButton("OPEN", onOpenProfile, height = 38.dp)
                         }
                     }
                 }
@@ -218,159 +218,462 @@ fun MyPlanScreen(
                             Icon(Icons.Rounded.Restore, contentDescription = null, tint = PureBlack)
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("UNFINISHED SESSION SAVED", style = MaterialTheme.typography.labelLarge)
+                                Text("UNFINISHED SESSION SAVED", fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                                 Text(
                                     "${state.restoredSession.planTitle} • Set ${state.restoredSession.currentSetIndex + 1}/${state.restoredSession.sets.size}",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = 11.sp,
                                     color = TextGray
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SharpPrimaryButton("Resume", onResumeRestored, Modifier.weight(1f), height = 44.dp)
-                            SharpOutlinedButton("DISCARD", onDiscardRestored, height = 44.dp)
+                            SharpPrimaryButton("Resume", onResumeRestored, Modifier.weight(1f), height = 42.dp)
+                            SharpOutlinedButton("DISCARD", onDiscardRestored, height = 42.dp)
                         }
                     }
                 }
             }
 
-            // Collapsible FORM LIBRARY
-            item {
-                CollapsibleSectionHeader(
-                    icon = Icons.AutoMirrored.Rounded.MenuBook,
-                    title = "FORM LIBRARY",
-                    subtitle = "Strict push-up form guide",
-                    expanded = showFormLibrary,
-                    onToggle = { showFormLibrary = !showFormLibrary }
-                )
-                AnimatedVisibility(visible = showFormLibrary) {
-                    Column(
-                        modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        ExerciseCatalog.all.forEach { ex ->
-                            SharpCard(padding = 14.dp) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    PushUpAnimationView(
-                                        exerciseId = ex.id,
-                                        modifier = Modifier
-                                            .size(84.dp)
-                                            .border(1.dp, HairlineGray)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(ex.name.uppercase(), style = MaterialTheme.typography.titleMedium)
-                                        Text(ex.description, style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(10.dp))
-                                MonoDivider()
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text("KEY STEPS", style = MaterialTheme.typography.labelSmall)
-                                ex.steps.forEachIndexed { idx, s ->
-                                    Text("${idx + 1}. $s", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("AVOID", style = MaterialTheme.typography.labelSmall)
-                                ex.commonMistakes.forEach { m ->
-                                    Text("• $m", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item { MonoDivider() }
-
-            // Collapsible MY PLAN Header
-            item {
-                CollapsibleSectionHeader(
-                    icon = Icons.Rounded.EmojiEvents,
-                    title = "MY PLAN",
-                    subtitle = "$planPct% • Lv ${state.userLevel} • ${state.prefs.totalXp} XP",
-                    expanded = showPlanCard,
-                    onToggle = { showPlanCard = !showPlanCard }
-                )
-            }
-
-            // Main GOAL: 100 PUSH-UPS Box + YOUR PATH Zig-Zag
-            if (showPlanCard) {
+            if (state.shouldShowBackupReminder) {
                 item {
-                    SharpCard(padding = 16.dp) {
+                    SharpCard(padding = 12.dp, backgroundColor = SoftGrayBg, borderWidth = 1.5.dp, shadowOffset = 0.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            SharpTag("GOAL")
-                            SharpTag("$planPct%")
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("BACKUP REMINDER", fontSize = 10.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                                Text(
+                                    "Export a JSON backup in Athlete to protect your streak.",
+                                    fontSize = 11.sp,
+                                    color = TextGray
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            SharpOutlinedButton("OPEN", onOpenProfile, height = 36.dp)
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text("100 PUSH-UPS", style = MaterialTheme.typography.headlineLarge)
-                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+                }
+            }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // 1. UPGRADED RECOVERY READINESS CARD
+            item {
+                SwissPanel {
+                    // Header Strip
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(PureWhite)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                            Text("RECOVERY READINESS", fontSize = 10.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                        }
+                        SharpTag("$effectiveStatus • $effectiveScore%", inverted = true)
+                    }
+                    MonoDivider(thickness = 1.5.dp)
+
+                    // Inverted Score + 3-Metric Swiss Telemetry Strip
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(74.dp)
+                            .background(SoftGrayBg)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .fillMaxHeight()
+                                .background(PureBlack)
+                                .padding(horizontal = 12.dp),
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            SharpCard(modifier = Modifier.weight(1f), padding = 12.dp) {
-                                Text("$completedSteps/$totalSteps", style = MaterialTheme.typography.headlineMedium)
-                                Text("STEPS", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                            }
-                            SharpCard(modifier = Modifier.weight(1f), padding = 12.dp) {
-                                Text("+${state.prefs.totalXp}", style = MaterialTheme.typography.headlineMedium)
-                                Text("XP EARNED", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                            }
+                            Text(
+                                "$effectiveScore%",
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Black,
+                                color = PureWhite,
+                                lineHeight = 30.sp
+                            )
+                            Text(
+                                "READINESS",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp,
+                                color = PureWhite.copy(alpha = 0.72f)
+                            )
                         }
+                        Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 10.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("48H LOAD", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TextGray, letterSpacing = 0.7.sp)
+                            Text("${state.recovery.volumeLast48h} REPS", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                state.recovery.status,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextGray
+                            )
+                        }
+                        Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                        Column(
+                            modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 10.dp),
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("SUGGESTED", fontSize = 8.sp, fontWeight = FontWeight.Bold, color = TextGray, letterSpacing = 0.7.sp)
+                            Text(suggestedIntensity, fontSize = 10.5.sp, fontWeight = FontWeight.Black, lineHeight = 13.sp)
+                        }
+                    }
+                    MonoDivider(thickness = 1.5.dp)
 
-                        Spacer(modifier = Modifier.height(12.dp))
-                        SharpProgressBar(progress = planPct / 100f, height = 5.dp, bordered = true)
-                        Spacer(modifier = Modifier.height(16.dp))
-
+                    // Check-in Selector + Coaching Note + Collapsible Muscle Matrix
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("YOUR PATH", style = MaterialTheme.typography.labelLarge, color = TextGray)
-                            SharpTag("+${remainingXp} XP", inverted = false)
+                            Text("HOW DO YOU FEEL?", fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, color = TextGray)
+                            Row(modifier = Modifier.border(1.dp, PureBlack)) {
+                                listOf("FRESH", "MODERATE", "SORE").forEachIndexed { idx, lvl ->
+                                    if (idx > 0) Box(Modifier.width(1.dp).height(24.dp).background(PureBlack))
+                                    val sel = effectiveFeel == lvl
+                                    Box(
+                                        modifier = Modifier
+                                            .height(24.dp)
+                                            .background(if (sel) PureBlack else PureWhite)
+                                            .clickable {
+                                                readinessFeelOverride = if (readinessFeelOverride == lvl) null else lvl
+                                            }
+                                            .padding(horizontal = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(lvl, fontSize = 8.sp, fontWeight = FontWeight.Black, color = if (sel) PureWhite else PureBlack)
+                                    }
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
 
-                        // Zig-zag dashed path box
-                        Box(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.2.dp, PureBlack)
-                                .padding(horizontal = 14.dp, vertical = 18.dp)
+                                .height(IntrinsicSize.Min)
+                                .padding(vertical = 2.dp)
                         ) {
-                            PathZigZagView(
-                                days = upcomingDays,
-                                onStartDay = onStartDay
+                            Box(Modifier.width(2.dp).fillMaxHeight().background(PureBlack))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                readinessNote,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                color = PureBlack
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Box(
+                        MonoDivider(thickness = 1.dp, color = HairlineGray)
+
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
-                                .border(1.2.dp, PureBlack)
-                                .clickable { showFullPathDialog = true },
-                            contentAlignment = Alignment.Center
+                                .clickable { showMuscleBreakdown = !showMuscleBreakdown }
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Text("MUSCLE RECOVERY ESTIMATE", fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("VIEW FULL PATH", style = MaterialTheme.typography.labelLarge)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text(
+                                    if (showMuscleBreakdown) "HIDE" else "SHOW",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black,
+                                    textDecoration = TextDecoration.Underline
+                                )
+                                Icon(
+                                    if (showMuscleBreakdown) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showMuscleBreakdown) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                muscleRecovery.chunked(2).forEach { pair ->
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        pair.forEach { (name, pct) ->
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    Text(name, fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                                    Text("$pct%", fontSize = 8.5.sp, fontWeight = FontWeight.Black)
+                                                }
+                                                SwissHatchProgressBar(progress = pct / 100f, height = 7.dp)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // TODAY Action Card (exact reference match!)
+            // 2. UPGRADED FORM LIBRARY CARD
+            item {
+                SwissPanel(modifier = Modifier.clickable { showFormLibrary = true }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .background(SoftGrayBg)
+                                    .border(1.5.dp, PureBlack),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = PureBlack, modifier = Modifier.size(20.dp))
+                            }
+                            Column {
+                                Text("FORM LIBRARY", fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                                Text(
+                                    "4 phases • 4 faults • 8 variations",
+                                    fontSize = 11.sp,
+                                    color = TextGray,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .background(PureBlack)
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text("OPEN GUIDE →", fontSize = 8.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.9.sp, color = PureWhite)
+                        }
+                    }
+                    MonoDivider(thickness = 1.5.dp)
+                    Row(modifier = Modifier.fillMaxWidth().height(28.dp).background(SoftGrayBg)) {
+                        listOf("45° ELBOWS", "2-0-1-0 TEMPO", "4 FAULTS", "8 VARIATIONS").forEachIndexed { idx, tag ->
+                            if (idx > 0) Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    tag,
+                                    fontSize = 7.8.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.4.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. FORGE PLAN COLLAPSIBLE OVERVIEW CARD
+            item {
+                SwissPanel {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showPlanCard = !showPlanCard }
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(
+                                modifier = Modifier.size(36.dp).border(1.5.dp, PureBlack),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = PureBlack, modifier = Modifier.size(18.dp))
+                            }
+                            Column {
+                                Text("FORGE PLAN", fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                                Text(
+                                    "$planPct% • Lv ${state.userLevel} • ${state.prefs.totalXp} XP",
+                                    fontSize = 11.sp,
+                                    color = TextGray
+                                )
+                            }
+                        }
+                        Text(
+                            if (showPlanCard) "SHOW LESS" else "SHOW MORE",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showPlanCard) {
+                        Column {
+                            MonoDivider(thickness = 1.5.dp)
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SharpTag("GOAL", inverted = true)
+                                    SharpTag("$planPct%", inverted = false)
+                                }
+                                Text("100 PUSH-UPS", style = MaterialTheme.typography.headlineLarge)
+
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(1.5.dp, PureBlack)
+                                            .padding(12.dp)
+                                    ) {
+                                        Text("$completedSteps/$totalSteps", fontSize = 20.sp, fontWeight = FontWeight.Black)
+                                        Text("STEPS", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextGray, letterSpacing = 1.sp)
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(1.5.dp, PureBlack)
+                                            .padding(12.dp)
+                                    ) {
+                                        Text("+${state.prefs.totalXp}", fontSize = 20.sp, fontWeight = FontWeight.Black)
+                                        Text("XP EARNED", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = TextGray, letterSpacing = 1.sp)
+                                    }
+                                }
+
+                                // Mini Path Preview
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("YOUR PATH", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                                    SharpTag("+$remainingXp XP", inverted = false)
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(SoftGrayBg)
+                                        .border(1.5.dp, PureBlack)
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    upcomingDays.forEachIndexed { idx, day ->
+                                        val isToday = day.dayNumber == todayDay?.dayNumber
+                                        val alignRight = idx % 2 == 1
+                                        val popScale = remember(isToday) { Animatable(if (isToday) 0.8f else 1f) }
+                                        LaunchedEffect(isToday) {
+                                            if (isToday) {
+                                                popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                                            }
+                                        }
+                                        val node: @Composable () -> Unit = {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(44.dp)
+                                                    .scale(popScale.value)
+                                                    .clip(CircleShape)
+                                                    .background(if (isToday) PureBlack else PureWhite)
+                                                    .border(2.dp, PureBlack, CircleShape),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (isToday) PushupBrandEmblem(modifier = Modifier.size(24.dp), color = PureWhite)
+                                                else Icon(Icons.Rounded.Lock, contentDescription = null, tint = MidGray, modifier = Modifier.size(16.dp))
+                                            }
+                                        }
+                                        val stepCard: @Composable () -> Unit = {
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .then(if (isToday) Modifier.brutalistShadow(2.dp) else Modifier)
+                                                    .background(if (isToday) PureWhite else PureWhite.copy(alpha = 0.85f))
+                                                    .border(1.5.dp, if (isToday) PureBlack else HairlineGray)
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                                            ) {
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    Text(
+                                                        if (isToday) "TODAY" else "DAY ${day.dayNumber}",
+                                                        fontSize = 8.5.sp,
+                                                        fontWeight = FontWeight.Black,
+                                                        letterSpacing = 1.sp,
+                                                        color = if (isToday) PureBlack else TextGray
+                                                    )
+                                                    Text(
+                                                        if (day.isRestDay) "0 XP" else "+${day.totalTarget + 25} XP",
+                                                        fontSize = 8.5.sp,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = if (isToday) PureBlack else TextGray
+                                                    )
+                                                }
+                                                Text(
+                                                    when {
+                                                        day.isRestDay -> "REST • Recovery"
+                                                        day.isMaxTest -> "MAX TEST • ${day.totalTarget} reps"
+                                                        else -> "TRAINING • ${day.totalTarget} reps"
+                                                    },
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Black,
+                                                    color = if (isToday) PureBlack else TextGray
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(enabled = isToday || day.isCompleted) { onStartDay(day) },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            if (alignRight) {
+                                                stepCard(); node()
+                                            } else {
+                                                node(); stepCard()
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .border(2.dp, PureBlack)
+                                        .background(PureWhite)
+                                        .clickable { showFullPathModal = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "VIEW FULL PATH →",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black,
+                                        letterSpacing = 1.6.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. TODAY TRAINING CARD
             if (todayDay != null) {
                 item {
                     SharpCard(padding = 16.dp) {
@@ -379,117 +682,61 @@ fun MyPlanScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            SharpTag("TODAY")
-                            SharpTag(
-                                if (todayDay.isRestDay) "RECOVERY" else "+${todayDay.totalTarget + 25} XP",
-                                inverted = false
-                            )
+                            SharpTag("TODAY • DAY ${todayDay.dayNumber}", inverted = true)
+                            SharpTag(if (todayDay.isRestDay) "RECOVERY" else "+${todayDay.totalTarget + 25} XP", inverted = false)
                         }
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = if (todayDay.isRestDay) "Rest Day"
-                            else if (todayDay.isMaxTest) "Max Test"
-                            else "Training",
-                            style = MaterialTheme.typography.headlineMedium
+                            when {
+                                todayDay.isRestDay -> "REST DAY"
+                                todayDay.isMaxTest -> "MAX TEST"
+                                else -> "TRAINING"
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.3.sp,
+                            color = TextGray
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
-                                text = if (todayDay.isRestDay) "0" else "${todayDay.totalTarget}",
+                                if (todayDay.isRestDay) "0" else "${todayDay.totalTarget}",
                                 style = MaterialTheme.typography.displayMedium
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (todayDay.isRestDay) "recovery" else "reps",
-                                style = MaterialTheme.typography.titleMedium,
+                                if (todayDay.isRestDay) "recovery" else "reps",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = TextGray,
                                 modifier = Modifier.padding(bottom = 6.dp)
                             )
                         }
-
                         if (todayDay.targetSets.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min)
+                                    .border(1.5.dp, PureBlack)
+                                    .background(SoftGrayBg)
                             ) {
                                 todayDay.targetSets.forEachIndexed { idx, target ->
-                                    SharpCard(
-                                        modifier = Modifier.weight(1f),
-                                        padding = 10.dp
+                                    if (idx > 0) Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                                    Column(
+                                        modifier = Modifier.weight(1f).padding(10.dp)
                                     ) {
-                                        Text("$target", style = MaterialTheme.typography.headlineMedium)
-                                        Text("Set ${idx + 1}", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                                        Text("$target", fontSize = 20.sp, fontWeight = FontWeight.Black)
+                                        Text("SET ${idx + 1}", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = TextGray)
                                     }
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
                         SharpPrimaryButton(
-                            text = if (todayDay.isRestDay) "Do Bonus Set" else "DO IT",
+                            text = if (todayDay.isRestDay) "DO BONUS SET" else "DO IT",
                             onClick = { onStartDay(todayDay) },
-                            height = 54.dp
+                            height = 48.dp
                         )
-                    }
-                }
-            }
-
-            // Offline Path Coach Card (zero internet!)
-            item {
-                SharpCard(padding = 16.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(modifier = Modifier.size(8.dp).background(PureBlack))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Path coach", style = MaterialTheme.typography.titleLarge)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        SharpTag("OFFLINE", inverted = false)
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        "Adjust difficulty using your stats, recent sets, and current max.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextGray
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SharpOutlinedButton("Easier", {
-                            onAdjustPlan("easier")
-                            coachReply = "Eased your remaining sessions by 15% so you can lock in strict form."
-                        }, Modifier.weight(1f), height = 42.dp)
-                        SharpOutlinedButton("Rebalance", {
-                            onAdjustPlan("rebalance")
-                            coachReply = "Rebalanced your remaining plan to match your ${state.prefs.maxPushUps}-rep max."
-                        }, Modifier.weight(1.2f), height = 42.dp)
-                        SharpOutlinedButton("Harder", {
-                            onAdjustPlan("harder")
-                            coachReply = "Scaled remaining sets up 12% to push your ceiling faster."
-                        }, Modifier.weight(1f), height = 42.dp)
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(SoftGrayBg)
-                            .border(1.dp, PureBlack)
-                            .padding(12.dp)
-                    ) {
-                        Text(coachReply, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SharpOutlinedButton("Today?", {
-                            val d = state.currentPlanDay
-                            coachReply = if (d == null) "Tap the black + button for a quick set."
-                            else if (d.isRestDay) "Today is a rest day. Rest keeps your streak alive!"
-                            else "Today: Day ${d.dayNumber} — ${d.targetSets.joinToString(" / ")} reps (${d.totalTarget} total) with ${d.restSeconds}s rest."
-                        }, Modifier.weight(1f), height = 38.dp)
-                        SharpOutlinedButton("Form?", {
-                            coachReply = "Keep elbows ~45° from your torso, squeeze glutes, and lower chest all the way down."
-                        }, Modifier.weight(1f), height = 38.dp)
-                        SharpOutlinedButton("Recovery?", {
-                            coachReply = "Rest days are built into your weekly path. Two misses auto-ease load by 15%."
-                        }, Modifier.weight(1.1f), height = 38.dp)
                     }
                 }
             }
@@ -500,68 +747,35 @@ fun MyPlanScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { showResetConfirm = true }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         "Reset path",
-                        style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.Underline),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
                         color = TextGray
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
             }
         }
     }
 
-    if (showFullPathDialog) {
-        Dialog(onDismissRequest = { showFullPathDialog = false }) {
-            SharpCard(padding = 16.dp, borderWidth = 2.dp) {
-                Text("FULL 42-DAY PATH", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier
-                        .height(420.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    state.planDays.forEach { d ->
-                        val isCurrent = state.currentPlanDay?.dayNumber == d.dayNumber
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (d.isCompleted) PureBlack else if (isCurrent) SoftGrayBg else PureWhite)
-                                .border(1.dp, if (isCurrent || d.isCompleted) PureBlack else HairlineGray)
-                                .clickable {
-                                    showFullPathDialog = false
-                                    onStartDay(d)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "DAY ${d.dayNumber} • W${d.weekNumber}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (d.isCompleted) PureWhite else PureBlack
-                            )
-                            Text(
-                                when {
-                                    d.isCompleted -> "DONE (${d.achievedTotal})"
-                                    d.isMaxTest -> "MAX TEST"
-                                    d.isRestDay -> "REST"
-                                    else -> "${d.totalTarget} reps"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (d.isCompleted) PureWhite else if (d.isRestDay) TextGray else PureBlack
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                SharpPrimaryButton("CLOSE", { showFullPathDialog = false }, height = 46.dp)
-            }
-        }
+    if (showFormLibrary) {
+        FormLibraryModal(
+            proximityCooldownMs = state.prefs.proximityCooldownMs,
+            onClose = { showFormLibrary = false },
+            onPracticeVariation = onStartVariationPractice
+        )
+    }
+
+    if (showFullPathModal) {
+        FullPathModal(
+            state = state,
+            onClose = { showFullPathModal = false },
+            onStartDay = onStartDay
+        )
     }
 
     if (showResetConfirm) {
@@ -569,7 +783,7 @@ fun MyPlanScreen(
             onDismissRequest = { showResetConfirm = false },
             containerColor = PureWhite,
             title = { Text("RESET PATH?", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("This resets your 42-day path back to Day 1 without deleting past workout history.", color = TextGray) },
+            text = { Text("This resets your plan back to Day 1 without deleting past workout history.", color = TextGray) },
             confirmButton = {
                 TextButton(onClick = { showResetConfirm = false; onResetPath() }) {
                     Text("RESET", color = PureBlack, fontWeight = FontWeight.Black)
@@ -579,145 +793,5 @@ fun MyPlanScreen(
                 TextButton(onClick = { showResetConfirm = false }) { Text("CANCEL", color = TextGray) }
             }
         )
-    }
-}
-
-@Composable
-private fun PathZigZagView(
-    days: List<RoadPlanDay>,
-    onStartDay: (RoadPlanDay) -> Unit
-) {
-    // Live PathMeasure dashed-line draw & node unlock pop sequence
-    val pathDraw = remember(days.firstOrNull()?.dayNumber) { Animatable(0f) }
-    LaunchedEffect(days.firstOrNull()?.dayNumber) {
-        pathDraw.snapTo(0f)
-        pathDraw.animateTo(1f, tween(durationMillis = 680, easing = FastOutSlowInEasing))
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        days.forEachIndexed { idx, day ->
-            val isActive = idx == 0
-            val nodeLeft = idx % 2 == 0
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = isActive || day.isCompleted) { onStartDay(day) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (nodeLeft) Arrangement.Start else Arrangement.End
-            ) {
-                if (nodeLeft) {
-                    PathNodeCircle(isActive = isActive, exerciseId = day.primaryExerciseId)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    PathStepBox(day = day, isActive = isActive)
-                } else {
-                    PathStepBox(day = day, isActive = isActive)
-                    Spacer(modifier = Modifier.width(12.dp))
-                    PathNodeCircle(isActive = isActive, exerciseId = day.primaryExerciseId)
-                }
-            }
-
-            if (idx < days.lastIndex) {
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(32.dp)
-                ) {
-                    val startX = if (nodeLeft) size.width * 0.14f else size.width * 0.86f
-                    val endX = if (nodeLeft) size.width * 0.86f else size.width * 0.14f
-                    val fullPath = Path().apply {
-                        moveTo(startX, 0f)
-                        cubicTo(startX, size.height * 0.6f, endX, size.height * 0.4f, endX, size.height)
-                    }
-                    val pm = PathMeasure()
-                    pm.setPath(fullPath, false)
-                    val seg = Path()
-                    val frac = if (isActive) pathDraw.value else 1f
-                    pm.getSegment(0f, pm.length * frac, seg, true)
-                    drawPath(
-                        path = seg,
-                        color = if (isActive) PureBlack else HairlineGray,
-                        style = Stroke(
-                            width = 4f,
-                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f))
-                        )
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PathNodeCircle(isActive: Boolean, exerciseId: String) {
-    val popScale = remember(isActive) { Animatable(if (isActive) 0.72f else 1f) }
-    LaunchedEffect(isActive) {
-        if (isActive) {
-            popScale.snapTo(0.72f)
-            popScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
-        }
-    }
-    if (isActive) {
-        Box(
-            modifier = Modifier
-                .size(66.dp)
-                .scale(popScale.value)
-                .clip(CircleShape)
-                .border(2.dp, PureBlack, CircleShape)
-                .padding(5.dp)
-                .clip(CircleShape)
-                .background(PureBlack),
-            contentAlignment = Alignment.Center
-        ) {
-            PushUpIconBox(exerciseId = exerciseId, size = 44.dp, inverted = true, bordered = false)
-        }
-    } else {
-        Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(CircleShape)
-                .border(1.5.dp, HairlineGray, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Rounded.Lock, contentDescription = null, tint = MidGray, modifier = Modifier.size(20.dp))
-        }
-    }
-}
-
-@Composable
-private fun PathStepBox(day: RoadPlanDay, isActive: Boolean) {
-    Column(
-        modifier = Modifier
-            .width(124.dp)
-            .background(if (isActive) PureWhite else SoftGrayBg)
-            .border(1.2.dp, if (isActive) PureBlack else HairlineGray)
-    ) {
-        if (isActive) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(PureBlack)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text("TODAY", style = MaterialTheme.typography.labelSmall, color = PureWhite)
-            }
-        }
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(
-                text = if (day.isMaxTest) "MAX TEST" else if (day.isRestDay) "REST" else "TRAINING",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isActive) PureBlack else MidGray
-            )
-            Text(
-                text = if (day.isRestDay) "Recovery" else "${day.totalTarget} reps",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
-                color = if (isActive) PureBlack else TextGray
-            )
-            Text(
-                text = if (day.isRestDay) "0 XP" else "+${day.totalTarget + 25} XP",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextGray
-            )
-        }
     }
 }

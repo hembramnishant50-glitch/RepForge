@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -175,7 +176,7 @@ fun WorkoutScreen(
     }
     var warmUpRemaining by remember { mutableIntStateOf(60) }
     var tempoPhaseText by remember { mutableStateOf("DOWN • 2S") }
-    var tempoProgress by remember { mutableStateOf(0f) }
+    var tempoProgress by remember { mutableFloatStateOf(0f) }
     var sensorNear by remember { mutableStateOf(false) }
     var showFinishEarlyDialog by remember { mutableStateOf(false) }
     var hasFinished by remember { mutableStateOf(false) }
@@ -572,39 +573,50 @@ fun WorkoutScreen(
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
-            // Header
+            // Header (Neo-Swiss bordered square actions)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                IconButton(onClick = { showFinishEarlyDialog = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Finish Early", tint = PureBlack)
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .border(1.5.dp, PureBlack)
+                        .background(PureWhite)
+                        .clickable { showFinishEarlyDialog = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Finish Early", tint = PureBlack, modifier = Modifier.size(18.dp))
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(plan.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(plan.title, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp, maxLines = 1)
                     val subtitleInfo = when {
                         isDeckMode -> "CARD ${deckIndex + 1}/${deck.size} • $deckClearedReps REPS • ${formatDuration(elapsedSeconds)}"
                         isAmrapMode || isSallyMode -> "LEFT ${formatDuration(countdownRemaining.coerceAtLeast(0))} • ${formatDuration(elapsedSeconds)}"
                         isIntervalMode -> "ROUND ${currentSetIndex + 1} • ${formatDuration(intervalRemaining.coerceAtLeast(0))} LEFT"
                         else -> "SET ${currentSetIndex + 1} OF ${plan.sets.size} • ${formatDuration(elapsedSeconds)}"
                     }
-                    Text(subtitleInfo, style = MaterialTheme.typography.labelSmall, color = TextGray)
+                    Text(subtitleInfo, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = TextGray)
                 }
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .border(1.2.dp, PureBlack)
+                        .size(38.dp)
+                        .border(1.5.dp, PureBlack)
+                        .background(if (isPaused) PureBlack else PureWhite)
                         .clickable { isPaused = !isPaused; persistNow() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                         contentDescription = if (isPaused) "Resume" else "Pause",
-                        tint = PureBlack
+                        tint = if (isPaused) PureWhite else PureBlack,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
+            MonoDivider(thickness = 2.dp)
             Spacer(modifier = Modifier.height(6.dp))
             val topProg = when {
                 isDeckMode -> deckIndex.toFloat() / deck.size.coerceAtLeast(1)
@@ -757,18 +769,23 @@ fun WorkoutScreen(
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Compact form animation + toggles
+                        // Compact form animation + toggles (Neo-Swiss #F7F7F7 strip)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(SoftGrayBg)
+                                .border(1.5.dp, PureBlack)
+                                .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(76.dp)
-                                    .border(1.2.dp, PureBlack),
+                                    .size(62.dp)
+                                    .background(PureWhite)
+                                    .border(1.5.dp, PureBlack),
                                 contentAlignment = Alignment.Center
                             ) {
-                                PushUpAnimationView(exerciseId = exercise.id, modifier = Modifier.size(66.dp))
+                                PushUpAnimationView(exerciseId = exercise.id, modifier = Modifier.size(54.dp))
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -922,7 +939,8 @@ fun WorkoutScreen(
                             Box(
                                 modifier = Modifier
                                     .height(54.dp)
-                                    .border(1.5.dp, if (currentCount > 0) PureBlack else PureBlack.copy(alpha = 0.25f))
+                                    .background(PureWhite)
+                                    .border(2.dp, if (currentCount > 0) PureBlack else PureBlack.copy(alpha = 0.25f))
                                     .clickable(enabled = currentCount > 0) { undoLastRep() }
                                     .padding(horizontal = 18.dp),
                                 contentAlignment = Alignment.Center

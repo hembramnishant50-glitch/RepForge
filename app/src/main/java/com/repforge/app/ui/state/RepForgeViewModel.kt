@@ -248,6 +248,18 @@ class RepForgeViewModel(application: Application) : AndroidViewModel(application
         _activeWorkout.value = plan
     }
 
+    fun startFormVariationPractice(variationName: String, target: Int = 10) {
+        val safeTarget = target.coerceAtLeast(1)
+        _restoreToResume.value = null
+        _lastSummary.value = null
+        _activeWorkout.value = ActiveWorkoutPlan(
+            title = variationName.uppercase(),
+            subtitle = "Form practice • Strict push-up standard",
+            mode = WorkoutMode.QUICK_PUSHUP,
+            sets = listOf(PlannedSet(ExerciseCatalog.STANDARD_ID, safeTarget, 45))
+        )
+    }
+
     fun startDailyChallenge() {
         val daily = uiState.value.dailyChallenge
         _restoreToResume.value = null

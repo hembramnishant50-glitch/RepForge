@@ -22,8 +22,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.repforge.app.data.local.CustomTemplateEntity
@@ -52,8 +55,9 @@ import com.repforge.app.ui.components.MonoTopBar
 import com.repforge.app.ui.components.SharpCard
 import com.repforge.app.ui.components.SharpOutlinedButton
 import com.repforge.app.ui.components.SharpPrimaryButton
-import com.repforge.app.ui.components.SharpProgressBar
 import com.repforge.app.ui.components.SharpTag
+import com.repforge.app.ui.components.SwissHatchProgressBar
+import com.repforge.app.ui.components.TopBarSquareIconButton
 import com.repforge.app.ui.components.formatDuration
 import com.repforge.app.ui.state.MainUiState
 import com.repforge.app.ui.theme.HairlineGray
@@ -94,7 +98,6 @@ fun ChallengesScreen(
     val isWeekend = ChallengeCatalog.isWeekend(LocalDate.now())
     val daysToWeekend = ChallengeCatalog.daysUntilWeekend(LocalDate.now())
 
-    // Midnight countdown for 100-in-1-Day Split Challenge
     val nowTime = LocalTime.now()
     val hoursLeft = (23 - nowTime.hour).coerceAtLeast(0)
     val minsLeft = (59 - nowTime.minute).coerceAtLeast(0)
@@ -108,11 +111,13 @@ fun ChallengesScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(PureWhite)) {
         MonoTopBar(
-            title = "CHALLENGES",
+            title = "ARENA",
             trailing = {
-                IconButton(onClick = onOpenProfile, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Person, contentDescription = "Profile", tint = PureBlack)
-                }
+                TopBarSquareIconButton(
+                    icon = Icons.Rounded.Person,
+                    contentDescription = "Open Athlete Profile",
+                    onClick = onOpenProfile
+                )
             }
         )
 
@@ -132,59 +137,61 @@ fun ChallengesScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             "Complete ${rev.targetReps} push-ups today (double target) to revive yesterday's broken streak.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 11.5.sp,
                             color = PureWhite.copy(alpha = 0.8f)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .background(PureWhite)
-                                .clickable { onStartStreakRevival() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("START REDEMPTION (${rev.targetReps} REPS)", style = MaterialTheme.typography.labelLarge, color = PureBlack)
-                        }
+                        SharpPrimaryButton(
+                            text = "START REDEMPTION (${rev.targetReps} REPS)",
+                            onClick = onStartStreakRevival,
+                            inverted = true,
+                            height = 44.dp
+                        )
                     }
                 }
             }
 
-            // 100-in-1-Day Split Challenge with circular countdown ring
+            // 1. X-IN-1-DAY SPLIT CARD
             item {
-                SharpCard {
+                SharpCard(padding = 16.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.size(72.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(66.dp), contentAlignment = Alignment.Center) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                val s = 6.dp.toPx()
+                                val s = 5.dp.toPx()
+                                drawCircle(color = SoftGrayBg)
                                 drawCircle(color = HairlineGray, style = Stroke(s))
+                                drawCircle(color = PureBlack, style = Stroke(1.5.dp.toPx()))
                                 if (splitPct > 0f) {
                                     drawArc(
                                         color = PureBlack,
                                         startAngle = -90f,
                                         sweepAngle = 360f * splitPct,
                                         useCenter = false,
-                                        style = Stroke(s, cap = StrokeCap.Round)
+                                        style = Stroke(s, cap = StrokeCap.Butt)
                                     )
                                 }
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("${state.todayReps}", fontSize = 18.sp, fontWeight = FontWeight.Black)
+                                Text("${state.todayReps}", fontSize = 16.sp, fontWeight = FontWeight.Black, lineHeight = 16.sp)
                                 Text("/$splitTarget", fontSize = 9.sp, color = TextGray, fontWeight = FontWeight.Bold)
                             }
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             SharpTag(if (state.todayReps >= splitTarget) "COMPLETE!" else "${hoursLeft}H ${minsLeft}M LEFT")
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text("$splitTarget-IN-1-DAY SPLIT", style = MaterialTheme.typography.titleLarge)
-                            Text("Split across micro-sets before midnight.", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Text("$splitTarget-IN-1-DAY SPLIT", fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                            Text(
+                                "Split across micro-sets before midnight (${(splitPct * 100).toInt()}% done).",
+                                fontSize = 11.sp,
+                                color = TextGray
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(50, 100, 150, 200).forEach { goal ->
                             val sel = splitTarget == goal
@@ -193,67 +200,91 @@ fun ChallengesScreen(
                                     .weight(1f)
                                     .height(34.dp)
                                     .background(if (sel) PureBlack else PureWhite)
-                                    .border(1.dp, PureBlack)
+                                    .border(1.5.dp, PureBlack)
                                     .clickable { onChangeSplitTarget(goal) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("$goal", style = MaterialTheme.typography.labelSmall, color = if (sel) PureWhite else PureBlack)
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SharpPrimaryButton(
-                        text = "+ Split Set (remaining ${(splitTarget - state.todayReps).coerceAtLeast(10)})",
-                        onClick = { onStartSplitQuick((state.prefs.maxPushUps * 0.7f).toInt().coerceAtLeast(8)) },
-                        height = 46.dp
-                    )
-                }
-            }
-
-            // Daily Push-Up Challenge
-            item {
-                SharpCard {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        SharpTag(if (state.dailyChallengeDoneToday) "DAILY • DONE" else "DAILY CHALLENGE")
-                        SharpTag("+${state.dailyChallenge.bonusXp} XP", inverted = false)
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(state.dailyChallenge.title.uppercase(), style = MaterialTheme.typography.headlineMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(state.dailyChallenge.description, style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.dailyChallenge.sets.forEachIndexed { idx, s ->
-                            SharpCard(modifier = Modifier.weight(1f), padding = 10.dp) {
-                                Text("${s.target}", style = MaterialTheme.typography.titleLarge)
-                                Text("Set ${idx + 1}", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                                Text("$goal", fontSize = 11.sp, fontWeight = FontWeight.Black, color = if (sel) PureWhite else PureBlack)
                             }
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     SharpPrimaryButton(
-                        text = if (state.dailyChallengeDoneToday) "Replay Challenge" else "Start Daily (${state.dailyChallenge.totalReps} reps)",
-                        onClick = onStartDaily
+                        text = "+ SPLIT SET (REMAINING ${(splitTarget - state.todayReps).coerceAtLeast(0)})",
+                        onClick = { onStartSplitQuick((state.prefs.maxPushUps * 0.7f).toInt().coerceAtLeast(8)) },
+                        height = 44.dp
                     )
                 }
             }
 
-            // Weekend Boss Gauntlet (Sat–Sun exclusive)
+            // 2. DAILY CHALLENGE
             item {
-                SharpCard(backgroundColor = if (isWeekend) PureBlack else SoftGrayBg, contentColor = if (isWeekend) PureWhite else PureBlack) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        SharpTag(if (isWeekend) "UNLOCKED • SAT–SUN" else "LOCKED • ${daysToWeekend}D LEFT", inverted = !isWeekend)
+                SharpCard(padding = 16.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        SharpTag(if (state.dailyChallengeDoneToday) "DAILY • DONE" else "DAILY CHALLENGE")
+                        SharpTag("+${state.dailyChallenge.bonusXp} XP", inverted = false)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(state.dailyChallenge.title.uppercase(), fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(state.dailyChallenge.description, fontSize = 11.sp, color = TextGray)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .border(1.5.dp, PureBlack)
+                            .background(SoftGrayBg)
+                    ) {
+                        state.dailyChallenge.sets.forEachIndexed { idx, s ->
+                            if (idx > 0) Box(Modifier.width(1.5.dp).fillMaxHeight().background(PureBlack))
+                            Column(modifier = Modifier.weight(1f).padding(10.dp)) {
+                                Text("${s.target}", fontSize = 19.sp, fontWeight = FontWeight.Black)
+                                Text("SET ${idx + 1}", fontSize = 8.5.sp, fontWeight = FontWeight.Bold, color = TextGray)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SharpPrimaryButton(
+                        text = if (state.dailyChallengeDoneToday) "REPLAY CHALLENGE" else "START DAILY (${state.dailyChallenge.totalReps} REPS)",
+                        onClick = onStartDaily,
+                        height = 44.dp
+                    )
+                }
+            }
+
+            // 3. WEEKEND BOSS GAUNTLET
+            item {
+                SharpCard(
+                    padding = 16.dp,
+                    backgroundColor = if (isWeekend) PureBlack else SoftGrayBg,
+                    contentColor = if (isWeekend) PureWhite else PureBlack
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SharpTag(
+                            if (isWeekend) "UNLOCKED • SAT–SUN" else "LOCKED • ${daysToWeekend}D LEFT",
+                            inverted = !isWeekend,
+                            borderColor = if (isWeekend) PureWhite else PureBlack
+                        )
                         SharpTag("+200 XP", inverted = false)
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (!isWeekend) {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = PureBlack, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                        }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(
+                            if (isWeekend) Icons.Rounded.EmojiEvents else Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = if (isWeekend) PureWhite else PureBlack,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Text(
                             "WEEKEND BOSS GAUNTLET",
-                            style = MaterialTheme.typography.titleLarge,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp,
                             color = if (isWeekend) PureWhite else PureBlack
                         )
                     }
@@ -261,166 +292,189 @@ fun ChallengesScreen(
                     Text(
                         if (isWeekend) "1-shot high-volume finisher. Earn +200 XP & the Weekend Boss badge."
                         else "Unlocks Saturday & Sunday for a +200 XP boss run.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 11.sp,
                         color = if (isWeekend) PureWhite.copy(alpha = 0.8f) else TextGray
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .height(44.dp)
                             .background(if (isWeekend) PureWhite else HairlineGray)
                             .clickable(enabled = isWeekend) { onStartWeekendBoss() },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            if (isWeekend) "ENTER GAUNTLET" else "RETURNS SATURDAY",
-                            style = MaterialTheme.typography.labelLarge,
+                            if (isWeekend) "ENTER GAUNTLET →" else "RETURNS SATURDAY",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.4.sp,
                             color = if (isWeekend) PureBlack else TextGray
                         )
                     }
                 }
             }
 
-            // TRAINING MODES: EMOM & AMRAP
+            // 4. TIMED & ARCADE MODES
             item {
-                Text("TIMED MODES", style = MaterialTheme.typography.labelLarge, color = TextGray)
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 14.dp) {
-                        SharpTag("EMOM", inverted = false)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("ON THE MINUTE", style = MaterialTheme.typography.titleMedium)
-                        Text("Chime + TTS \"Go!\" every 60s", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                        Spacer(modifier = Modifier.weight(1f))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SharpPrimaryButton("CONFIGURE", { showEmomDialog = true }, height = 42.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = PureBlack, modifier = Modifier.size(16.dp))
+                        Text("TIMED MODES", fontSize = 10.5.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
                     }
-                    SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 14.dp) {
-                        SharpTag("AMRAP", inverted = false)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("RACE THE CLOCK", style = MaterialTheme.typography.titleMedium)
-                        Text("Best: ${state.prefs.bestAmrap60}/${state.prefs.bestAmrap120}/${state.prefs.bestAmrap180}", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                        Spacer(modifier = Modifier.weight(1f))
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(60 to "1M", 120 to "2M", 180 to "3M").forEach { (sec, lbl) ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(42.dp)
-                                        .border(1.2.dp, PureBlack)
-                                        .clickable { onStartAmrap(sec) },
-                                    contentAlignment = Alignment.Center
-                                ) { Text(lbl, style = MaterialTheme.typography.labelSmall) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
+                            SharpTag("EMOM", inverted = false)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text("ON THE MINUTE", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text("Chime + TTS \"Go!\" every 60s", fontSize = 10.sp, color = TextGray, lineHeight = 14.sp)
+                            Spacer(modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SharpPrimaryButton("START", { showEmomDialog = true }, height = 38.dp)
+                        }
+                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
+                            SharpTag("AMRAP", inverted = false)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text("RACE THE CLOCK", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                "Best: ${state.prefs.bestAmrap60}/${state.prefs.bestAmrap120}/${state.prefs.bestAmrap180}",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextGray
+                            )
+                            Spacer(modifier = Modifier.weight(1f))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(60 to "1M", 120 to "2M", 180 to "3M").forEach { (sec, lbl) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .border(1.5.dp, PureBlack)
+                                            .background(PureWhite)
+                                            .clickable { onStartAmrap(sec) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(lbl, fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                                    }
+                                }
                             }
                         }
                     }
-                }
-            }
 
-            // SPECIALTY CHALLENGES: Death By, Sally Up, Deck of Cards, Pyramid
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 14.dp) {
+                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
                             SharpTag("ARCADE", inverted = false)
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text("DEATH BY PUSH-UPS", style = MaterialTheme.typography.titleMedium)
-                            Text("Min 1: 1, Min 2: 2… until fail", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                            Text("DEATH BY PUSH-UPS", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text("Min 1: 1, Min 2: 2… until fail", fontSize = 10.sp, color = TextGray, lineHeight = 14.sp)
                             Spacer(modifier = Modifier.weight(1f))
                             Spacer(modifier = Modifier.height(10.dp))
-                            SharpPrimaryButton("START", onStartDeathBy, height = 42.dp)
+                            SharpPrimaryButton("START", onStartDeathBy, height = 38.dp)
                         }
-                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 14.dp) {
-                            SharpTag("TEMPO HOLD", inverted = false)
+                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
+                            SharpTag("TEMPO", inverted = false)
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text("BRING SALLY UP", style = MaterialTheme.typography.titleMedium)
-                            Text("3-min DOWN / UP cues", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                            Text("BRING SALLY UP", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text("3-min DOWN / UP cues", fontSize = 10.sp, color = TextGray, lineHeight = 14.sp)
                             Spacer(modifier = Modifier.weight(1f))
                             Spacer(modifier = Modifier.height(10.dp))
-                            SharpOutlinedButton("START", onStartSallyUp, Modifier.fillMaxWidth(), height = 42.dp)
+                            SharpPrimaryButton("START", onStartSallyUp, height = 38.dp)
                         }
                     }
+
                     Row(
                         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 14.dp) {
+                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
                             SharpTag("CARDS", inverted = false)
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text("DECK OF CARDS", style = MaterialTheme.typography.titleMedium)
+                            Text("DECK OF CARDS", fontSize = 12.sp, fontWeight = FontWeight.Black)
                             val bestDeck = if (state.prefs.bestDeckSeconds > 0) "Best: ${formatDuration(state.prefs.bestDeckSeconds)}" else "Draw 2–14 reps"
-                            Text(bestDeck, style = MaterialTheme.typography.labelSmall, color = TextGray)
+                            Text(bestDeck, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = TextGray)
                             Spacer(modifier = Modifier.weight(1f))
                             Spacer(modifier = Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                SharpOutlinedButton("12", { onStartDeck(12) }, Modifier.weight(1f), height = 42.dp)
-                                SharpPrimaryButton("52", { onStartDeck(52) }, Modifier.weight(1f), height = 42.dp)
+                                SharpOutlinedButton("12", { onStartDeck(12) }, Modifier.weight(1f), height = 38.dp)
+                                SharpPrimaryButton("52", { onStartDeck(52) }, Modifier.weight(1f), height = 38.dp)
                             }
                         }
-                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 14.dp) {
+                        SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
                             SharpTag("LADDER", inverted = false)
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text("PYRAMID TO PEAK", style = MaterialTheme.typography.titleMedium)
-                            Text("1 → Peak → 1 (5s/rep rest)", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                            Text("PYRAMID TO PEAK", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text("1 → Peak → 1 (5s/rep rest)", fontSize = 10.sp, color = TextGray, lineHeight = 14.sp)
                             Spacer(modifier = Modifier.weight(1f))
                             Spacer(modifier = Modifier.height(10.dp))
-                            SharpOutlinedButton("PICK PEAK", { showPyramidDialog = true }, Modifier.fillMaxWidth(), height = 42.dp)
+                            SharpOutlinedButton("PICK PEAK", { showPyramidDialog = true }, Modifier.fillMaxWidth(), height = 38.dp)
                         }
                     }
                 }
             }
 
-            // Custom Workout Builder
+            // 5. WEEKLY VOLUME GOAL
             item {
-                SharpCard {
+                SharpCard(padding = 16.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("WEEKLY VOLUME GOAL", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                        Text("${state.weeklyRoute.achievedReps} / ${state.weeklyRoute.targetReps} REPS", fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SwissHatchProgressBar(progress = routePct, height = 10.dp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SharpOutlinedButton(
+                        text = "WEEKLY ROUTE • ${(routePct * 100).toInt()}% COMPLETE",
+                        onClick = onStartWeeklyRoute,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 42.dp
+                    )
+                }
+            }
+
+            // 6. CUSTOM TEMPLATES
+            item {
+                SharpCard(padding = 16.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("CUSTOM TEMPLATES", style = MaterialTheme.typography.titleLarge)
-                            Text("Save reusable push-up workouts.", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("CUSTOM TEMPLATES", fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                            Text("Save reusable push-up workouts.", fontSize = 11.sp, color = TextGray)
                         }
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(36.dp)
                                 .background(PureBlack)
                                 .clickable { showTemplateDialog = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "New template", tint = PureWhite)
+                            Icon(Icons.Rounded.Add, contentDescription = "New template", tint = PureWhite, modifier = Modifier.size(20.dp))
                         }
                     }
                     if (state.customTemplates.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(10.dp))
                         state.customTemplates.forEachIndexed { idx, tpl ->
-                            if (idx > 0) MonoDivider()
+                            if (idx > 0) MonoDivider(thickness = 1.dp, color = HairlineGray)
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(tpl.name.uppercase(), style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        "${tpl.setsList.joinToString(" • ")} reps  |  ${tpl.restSeconds}s rest",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextGray
-                                    )
+                                    Text(tpl.name.uppercase(), fontSize = 11.5.sp, fontWeight = FontWeight.Black)
+                                    Text("${tpl.setsList.joinToString(" • ")} reps  |  ${tpl.restSeconds}s rest", fontSize = 9.5.sp, color = TextGray)
                                 }
-                                SharpOutlinedButton("GO", { onStartTemplate(tpl) }, height = 36.dp)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                IconButton(onClick = { onDeleteTemplate(tpl.id) }, modifier = Modifier.size(36.dp)) {
+                                SharpOutlinedButton("GO", { onStartTemplate(tpl) }, height = 34.dp)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                IconButton(onClick = { onDeleteTemplate(tpl.id) }, modifier = Modifier.size(34.dp)) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Delete template", tint = TextGray, modifier = Modifier.size(18.dp))
                                 }
                             }
@@ -429,37 +483,17 @@ fun ChallengesScreen(
                 }
             }
 
-            // Weekly Push-Up Route
+            // 7. 30-DAY PUSH-UP CHALLENGE GRID
             item {
-                SharpCard {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("THIS WEEK'S ROUTE", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                        Text("1/1 ACTIVE", style = MaterialTheme.typography.labelSmall, color = TextGray)
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(state.weeklyRoute.title.uppercase(), style = MaterialTheme.typography.headlineMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(state.weeklyRoute.description, style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SharpProgressBar(progress = routePct, height = 7.dp)
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text("${state.weeklyRoute.achievedReps} / ${state.weeklyRoute.targetReps} reps", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SharpOutlinedButton("ADD ROUTE SET", onStartWeeklyRoute, Modifier.fillMaxWidth(), height = 46.dp)
-                }
-            }
-
-            // 30-Day Push-Up Challenge Grid
-            item {
-                SharpCard {
+                SharpCard(padding = 16.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("30-DAY PUSH-UP CHALLENGE", style = MaterialTheme.typography.titleLarge)
-                            Text("Day $next30Day target: $target30 reps", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                            Text("30-DAY PUSH-UP CHALLENGE", fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                            Text("Day $next30Day target: $target30 reps", fontSize = 11.sp, color = TextGray)
                         }
                         SharpTag("${state.completed30DaySet.size}/30")
                     }
@@ -482,7 +516,7 @@ fun ChallengesScreen(
                                             .clickable { onStart30Day(d) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("$d", style = MaterialTheme.typography.labelSmall, color = if (done) PureWhite else PureBlack)
+                                        Text("$d", fontSize = 10.sp, fontWeight = FontWeight.Black, color = if (done) PureWhite else PureBlack)
                                     }
                                 }
                             }
@@ -490,83 +524,97 @@ fun ChallengesScreen(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     SharpPrimaryButton(
-                        text = if (state.completed30DaySet.size >= 30) "30-Day Complete!" else "Start Day $next30Day ($target30 reps)",
+                        text = if (state.completed30DaySet.size >= 30) "30-DAY COMPLETE!" else "START DAY $next30Day ($target30 REPS)",
                         enabled = state.completed30DaySet.size < 30,
-                        onClick = { onStart30Day(next30Day) }
+                        onClick = { onStart30Day(next30Day) },
+                        height = 44.dp
                     )
                 }
             }
 
-            // Ghost Mode & Max Test
+            // 8. GHOST MODE & MAX TEST
             item {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SharpCard(modifier = Modifier.weight(1f), padding = 14.dp) {
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
                         SharpTag("GHOST MODE", inverted = false)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("BEAT YOUR BEST", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text("Pace vs ${state.bestSingleSet} reps", style = MaterialTheme.typography.bodyMedium, color = TextGray)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SharpPrimaryButton("RACE PB", onStartGhost, height = 40.dp)
                         Spacer(modifier = Modifier.height(6.dp))
-                        SharpOutlinedButton("PICK SESSION", { showGhostPicker = true }, Modifier.fillMaxWidth(), height = 36.dp)
-                    }
-                    SharpCard(modifier = Modifier.weight(1f), padding = 14.dp) {
-                        SharpTag("MAX TEST", inverted = false)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("TEST TO FAILURE", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text("Record: ${state.bestSingleSet} reps", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                        Text("BEAT YOUR BEST", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text("Pace vs ${state.bestSingleSet} reps", fontSize = 10.sp, color = TextGray)
+                        Spacer(modifier = Modifier.weight(1f))
                         Spacer(modifier = Modifier.height(10.dp))
-                        SharpOutlinedButton("START", onStartMaxTest, Modifier.fillMaxWidth(), height = 44.dp)
+                        SharpPrimaryButton("RACE PB", onStartGhost, height = 38.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SharpOutlinedButton("PICK SESSION", { showGhostPicker = true }, Modifier.fillMaxWidth(), height = 34.dp)
+                    }
+                    SharpCard(modifier = Modifier.weight(1f).fillMaxHeight(), padding = 12.dp) {
+                        SharpTag("MAX TEST", inverted = false)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("TEST TO FAILURE", fontSize = 12.sp, fontWeight = FontWeight.Black)
+                        Text("Record: ${state.bestSingleSet} reps", fontSize = 10.sp, color = TextGray)
+                        Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SharpOutlinedButton("START", onStartMaxTest, Modifier.fillMaxWidth(), height = 38.dp)
                     }
                 }
             }
 
-            // Seasonal 10K / 25K / 100K Club
+            // 9. SEASONAL 10K CLUB
             item {
-                SharpCard {
-                    Text("SEASONAL 10K CLUB", style = MaterialTheme.typography.titleLarge)
-                    Text("Lifetime push-ups: ${state.progress.totalReps} reps", style = MaterialTheme.typography.bodyMedium, color = TextGray)
+                SharpCard(padding = 16.dp) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("SEASONAL 10K CLUB", fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                        Text("${state.progress.totalReps} LIFETIME", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = TextGray)
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     ChallengeCatalog.seasonalMilestones.forEach { (label, goal) ->
                         val frac = (state.progress.totalReps.toFloat() / goal).coerceIn(0f, 1f)
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Column(modifier = Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(label, style = MaterialTheme.typography.labelLarge)
-                                Text("${(frac * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = TextGray)
+                                Text(label, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                Text("${(frac * 100).toInt()}%", fontSize = 10.sp, fontWeight = FontWeight.Black)
                             }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            SharpProgressBar(progress = frac, height = 6.dp)
+                            SwissHatchProgressBar(progress = frac, height = 7.dp)
                         }
                     }
                 }
             }
 
-            // Badges summary
+            // 10. BADGES PREVIEW
             item {
-                SharpCard {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("BADGES", style = MaterialTheme.typography.titleLarge)
-                        Text("${state.unlockedBadges.size} / ${BadgeId.entries.size}", style = MaterialTheme.typography.labelLarge)
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "BADGES (${state.unlockedBadges.size}/${BadgeId.entries.size})",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.4.sp
+                    )
                     BadgeId.entries.chunked(2).forEach { pair ->
-                        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEach { badge ->
                                 val unlocked = state.unlockedBadges.contains(badge)
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .background(if (unlocked) PureBlack else SoftGrayBg)
-                                        .border(1.dp, if (unlocked) PureBlack else HairlineGray)
+                                        .border(1.5.dp, PureBlack)
                                         .padding(10.dp)
                                 ) {
-                                    Text(badge.title.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (unlocked) PureWhite else PureBlack)
-                                    Text(badge.requirementLabel, style = MaterialTheme.typography.bodyMedium, color = if (unlocked) PureWhite.copy(alpha = 0.75f) else TextGray)
+                                    Text(
+                                        badge.title.uppercase(),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = if (unlocked) PureWhite else PureBlack,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        badge.requirementLabel,
+                                        fontSize = 9.sp,
+                                        color = if (unlocked) PureWhite.copy(alpha = 0.78f) else TextGray
+                                    )
                                 }
                             }
-                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
                 }
@@ -627,7 +675,7 @@ fun ChallengesScreen(
                                     .weight(1f)
                                     .height(40.dp)
                                     .background(if (sel) PureBlack else PureWhite)
-                                    .border(1.2.dp, PureBlack)
+                                    .border(1.5.dp, PureBlack)
                                     .clickable { peak = p },
                                 contentAlignment = Alignment.Center
                             ) { Text("$p", style = MaterialTheme.typography.labelLarge, color = if (sel) PureWhite else PureBlack) }
@@ -658,7 +706,7 @@ fun ChallengesScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, PureBlack)
+                                    .border(1.5.dp, PureBlack)
                                     .clickable {
                                         showGhostPicker = false
                                         onStartGhostSession(s.totalReps, s.durationSeconds.coerceAtLeast(10), "GHOST VS ${s.totalReps}")
