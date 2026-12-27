@@ -48,124 +48,62 @@
   <img src="docs/assets/preview_hero.png" alt="RepForge v1.2.0 Application Showcase — Forge, Form Library, Progress, and Personal Records Share Card" width="100%" />
 </a>
 
-<sub><em>Captured live on Pixel API 36 (Android 16) running in Airplane Mode — click any screenshot below to view full resolution.</em></sub>
+<sub><em>Captured live on Pixel API 36 (Android 16) in Airplane Mode — click any image to view full resolution.</em></sub>
 
-</div>
+<br /><br />
 
-<br />
-
-### `01` · Forge — Training Plan, Recovery & Full Path
-
-<div align="center">
 <table>
   <thead>
     <tr>
-      <th align="center" width="25%">Recovery &amp; Plan</th>
-      <th align="center" width="25%">Today's Sets</th>
-      <th align="center" width="25%">Progression Chart</th>
-      <th align="center" width="25%">Winding Path Map</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><a href="docs/screenshots/v2_01_forge_top.png"><img src="docs/screenshots/v2_01_forge_top.png" width="195" alt="Forge screen with Recovery Readiness, Form Library card, and Forge Plan" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_02_forge_today.png"><img src="docs/screenshots/v2_02_forge_today.png" width="195" alt="Forge Today Training card and mini path preview" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_07_full_path_chart.png"><img src="docs/screenshots/v2_07_full_path_chart.png" width="195" alt="Full path progression chart and achievements" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_08_full_path_map.png"><img src="docs/screenshots/v2_08_full_path_map.png" width="195" alt="Full winding journey map grouped by phase" /></a></td>
-    </tr>
-    <tr>
-      <td align="center"><kbd>48H LOAD</kbd> <kbd>CHECK-IN</kbd><br /><sub>Readiness score &amp; muscle estimate</sub></td>
-      <td align="center"><kbd>SET SPLIT</kbd> <kbd>DO IT</kbd><br /><sub>Mini preview &amp; daily target</sub></td>
-      <td align="center"><kbd>HATCH BARS</kbd> <kbd>◆ MAX</kbd><br /><sub>Phase filters &amp; badge progress</sub></td>
-      <td align="center"><kbd>3 PHASES</kbd> <kbd>MAP</kbd><br /><sub>Tap any node to start</sub></td>
-    </tr>
-  </tbody>
-</table>
-</div>
-
-### `02` · Form Library — Interactive Push-Up Blueprint
-
-<div align="center">
-<table>
-  <thead>
-    <tr>
-      <th align="center" width="25%">Strict Blueprint</th>
-      <th align="center" width="25%">Fault vs. Strict Fix</th>
-      <th align="center" width="25%">8 Variations</th>
-      <th align="center" width="25%">Audit &amp; Sensor</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><a href="docs/screenshots/v2_03_form_strict.png"><img src="docs/screenshots/v2_03_form_strict.png" width="195" alt="Form Library Strict Form biomechanics blueprint" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_04_form_avoid.png"><img src="docs/screenshots/v2_04_form_avoid.png" width="195" alt="Form Library Avoid faults and strict fix diagrams" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_05_form_variations.png"><img src="docs/screenshots/v2_05_form_variations.png" width="195" alt="Form Library 8 push-up variations guide" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_06_form_checklist.png"><img src="docs/screenshots/v2_06_form_checklist.png" width="195" alt="Form Library 5-point checklist and proximity sensor diagram" /></a></td>
-    </tr>
-    <tr>
-      <td align="center"><kbd>SIDE / TOP</kbd> <kbd>2-0-1-0</kbd><br /><sub>4-phase cues &amp; muscle bars</sub></td>
-      <td align="center"><kbd>✗ FAULT</kbd> <kbd>✓ FIX</kbd><br /><sub>4 common form breakdowns</sub></td>
-      <td align="center"><kbd>FILTER</kbd> <kbd>PRACTICE</kbd><br /><sub>Difficulty pips &amp; instant cues</sub></td>
-      <td align="center"><kbd>5-POINT</kbd> <kbd>PROX</kbd><br /><sub>Pre-set audit &amp; phone placement</sub></td>
-    </tr>
-  </tbody>
-</table>
-</div>
-
-### `03` · Arena &amp; Active Workout
-
-<div align="center">
-<table>
-  <thead>
-    <tr>
-      <th align="center" width="33%">Arena Hub</th>
-      <th align="center" width="33%">Modes &amp; 30-Day Grid</th>
-      <th align="center" width="33%">Ink Fill Workout</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td align="center"><a href="docs/screenshots/v2_09_arena_top.png"><img src="docs/screenshots/v2_09_arena_top.png" width="235" alt="Arena hub with 100-in-1-day split, daily challenge, and Weekend Boss" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_10_arena_modes.png"><img src="docs/screenshots/v2_10_arena_modes.png" width="235" alt="Arena Deck, Pyramid, Weekly Route, Custom Templates, and 30-Day Challenge" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_11_workout_ink.png"><img src="docs/screenshots/v2_11_workout_ink.png" width="235" alt="Active workout screen with rising ink fill progress curtain" /></a></td>
-    </tr>
-    <tr>
-      <td align="center"><kbd>SPLIT</kbd> <kbd>DAILY</kbd> <kbd>BOSS</kbd><br /><sub>Countdown ring &amp; Weekend Gauntlet</sub></td>
-      <td align="center"><kbd>TEMPLATES</kbd> <kbd>30-DAY</kbd><br /><sub>Deck, Pyramid, Route &amp; custom builder</sub></td>
-      <td align="center"><kbd>+1 TAP</kbd> <kbd>RIPPLE</kbd> <kbd>BPM</kbd><br /><sub>Rising ink curtain &amp; sensor toggles</sub></td>
-    </tr>
-  </tbody>
-</table>
-</div>
-
-### `04` · Progress, Personal Records Share Card &amp; Athlete
-
-<div align="center">
-<table>
-  <thead>
-    <tr>
-      <th align="center" width="25%">Volume Hero &amp; Matrix</th>
-      <th align="center" width="25%">Cards &amp; Logbook</th>
-      <th align="center" width="25%">PR Share Card</th>
+      <th align="center" width="25%">Path Chart &amp; Badges</th>
+      <th align="center" width="25%">Arena &amp; Challenges</th>
+      <th align="center" width="25%">Ink Fill Workout</th>
       <th align="center" width="25%">Athlete &amp; Settings</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td align="center"><a href="docs/screenshots/v2_12_progress_top.png"><img src="docs/screenshots/v2_12_progress_top.png" width="195" alt="Progress screen with 7D/30D/90D/ALL hero banner, chart, and 12-week heatmap" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_13_progress_low.png"><img src="docs/screenshots/v2_13_progress_low.png" width="195" alt="Progress screen showing Personal Records Card, Monthly Boss Poster, Insights, and Logbook" /></a></td>
-      <td align="center"><a href="docs/screenshots/v2_14_pr_share_card.png"><img src="docs/screenshots/v2_14_pr_share_card.png" width="195" alt="Live Personal Records Share Card dialog" /></a></td>
+      <td align="center"><a href="docs/screenshots/v2_07_full_path_chart.png"><img src="docs/screenshots/v2_07_full_path_chart.png" width="195" alt="Full path progression chart and achievements" /></a></td>
+      <td align="center"><a href="docs/screenshots/v2_09_arena_top.png"><img src="docs/screenshots/v2_09_arena_top.png" width="195" alt="Arena hub with 100-in-1-day split, daily challenge, and Weekend Boss" /></a></td>
+      <td align="center"><a href="docs/screenshots/v2_11_workout_ink.png"><img src="docs/screenshots/v2_11_workout_ink.png" width="195" alt="Active workout screen with rising ink fill progress curtain" /></a></td>
       <td align="center"><a href="docs/screenshots/v2_15_athlete.png"><img src="docs/screenshots/v2_15_athlete.png" width="195" alt="Athlete profile screen with XP bar, stats strip, and settings" /></a></td>
     </tr>
     <tr>
-      <td align="center"><kbd>7D–ALL</kbd> <kbd>84 DAYS</kbd><br /><sub>Dual chart &amp; freeze markers</sub></td>
-      <td align="center"><kbd>INSIGHTS</kbd> <kbd>FILTER</kbd><br /><sub>Share cards &amp; expandable history</sub></td>
-      <td align="center"><kbd>1080×1560</kbd> <kbd>PNG</kbd><br /><sub>All real PRs to share with friends</sub></td>
-      <td align="center"><kbd>BACKUP</kbd> <kbd>10 WIDGETS</kbd><br /><sub>Hatch XP bar &amp; offline settings</sub></td>
+      <td align="center"><kbd>HATCH BARS</kbd> <kbd>◆ MAX</kbd></td>
+      <td align="center"><kbd>SPLIT</kbd> <kbd>DAILY</kbd> <kbd>BOSS</kbd></td>
+      <td align="center"><kbd>+1 TAP</kbd> <kbd>RIPPLE</kbd></td>
+      <td align="center"><kbd>BACKUP</kbd> <kbd>10 WIDGETS</kbd></td>
+    </tr>
+  </tbody>
+</table>
+
+</div>
+
+<details>
+<summary><strong>More screenshots</strong> &nbsp;<sub>(Form Library tabs, Path Map, Today's Sets, Arena Modes &amp; Logbook)</sub></summary>
+
+<br />
+
+<div align="center">
+<table>
+  <tbody>
+    <tr>
+      <td align="center"><a href="docs/screenshots/v2_02_forge_today.png"><img src="docs/screenshots/v2_02_forge_today.png" width="185" alt="Forge Today Training card" /></a><br /><sub>Today's Sets</sub></td>
+      <td align="center"><a href="docs/screenshots/v2_08_full_path_map.png"><img src="docs/screenshots/v2_08_full_path_map.png" width="185" alt="Full winding journey map" /></a><br /><sub>Winding Path Map</sub></td>
+      <td align="center"><a href="docs/screenshots/v2_04_form_avoid.png"><img src="docs/screenshots/v2_04_form_avoid.png" width="185" alt="Fault vs strict fix diagrams" /></a><br /><sub>Fault vs. Fix</sub></td>
+      <td align="center"><a href="docs/screenshots/v2_05_form_variations.png"><img src="docs/screenshots/v2_05_form_variations.png" width="185" alt="8 push-up variations guide" /></a><br /><sub>8 Variations</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><a href="docs/screenshots/v2_06_form_checklist.png"><img src="docs/screenshots/v2_06_form_checklist.png" width="185" alt="Pre-set form audit and proximity sensor diagram" /></a><br /><sub>Audit &amp; Sensor</sub></td>
+      <td align="center"><a href="docs/screenshots/v2_10_arena_modes.png"><img src="docs/screenshots/v2_10_arena_modes.png" width="185" alt="Arena Deck, Pyramid, Weekly Route, and 30-Day Challenge" /></a><br /><sub>Modes &amp; 30-Day</sub></td>
+      <td align="center"><a href="docs/screenshots/v2_13_progress_low.png"><img src="docs/screenshots/v2_13_progress_low.png" width="185" alt="Share cards, insights, and session logbook" /></a><br /><sub>Insights &amp; Logbook</sub></td>
+      <td align="center"><sub>All images captured live<br />with zero mock data.</sub></td>
     </tr>
   </tbody>
 </table>
 </div>
+
+</details>
 
 ---
 
