@@ -208,6 +208,7 @@ grep -E "<uses-permission" \
 RepForge/
 ├── .github/workflows/android.yml    # CI: unit tests, debug build & zero-INTERNET check
 ├── LICENSE                          # MIT License
+├── TERMS.md                         # Terms and Conditions & fitness disclaimer
 ├── CONTRIBUTING.md                  # Fork, build, edit & PR guide
 ├── AGENTS.md                        # Quick-reference guide for AI agents & contributors
 ├── docs/
@@ -278,6 +279,7 @@ All core business engines and card formatters are pure, Android-free, and covere
 
 | Document | Best For |
 | :--- | :--- |
+| [![Terms](https://img.shields.io/badge/-TERMS.md-000000?style=flat-square&logo=readme&logoColor=white)](TERMS.md) | Terms and Conditions, privacy note & fitness disclaimer |
 | [![Contributing](https://img.shields.io/badge/-CONTRIBUTING.md-000000?style=flat-square&logo=github&logoColor=white)](CONTRIBUTING.md) | Forking, editing, testing, and submitting PRs |
 | [![Agents](https://img.shields.io/badge/-AGENTS.md-000000?style=flat-square&logo=markdown&logoColor=white)](AGENTS.md) | AI coding assistants editing or extending RepForge safely |
 | [![Planning](https://img.shields.io/badge/-PLANNING.md-000000?style=flat-square&logo=notion&logoColor=white)](docs/PLANNING.md) | Product vision, screen spec, and design decisions |
@@ -288,7 +290,7 @@ All core business engines and card formatters are pure, Android-free, and covere
 
 ## License & Open Source
 
-**RepForge is free for everyone and open source under the [MIT License](LICENSE).**
+**RepForge is free for everyone and open source under the [MIT License](LICENSE).** See [TERMS.md](TERMS.md) for the Terms and Conditions and fitness disclaimer.
 
 Zero cost, zero ads, zero tracking, zero locked features. Fork, edit, customize, and contribute via [CONTRIBUTING.md](CONTRIBUTING.md).
 
